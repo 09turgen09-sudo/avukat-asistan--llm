@@ -21,5 +21,11 @@ class MainActivity : ComponentActivity() {
             vm.go(tr.avukatasistan.app.ui.Screen.SETTINGS)
             vm.selfTest()
         }
+        // Uydurma belgelerle belge testi (dosyalar files/test-corpus/ altına adb ile kopyalanır):
+        // adb shell am start -n tr.avukatasistan.app/.MainActivity --ez korpusTest true [--ez model false]
+        if (savedInstanceState == null && intent.getBooleanExtra("korpusTest", false)) {
+            vm.go(tr.avukatasistan.app.ui.Screen.SETTINGS)
+            vm.corpusTest(withModel = intent.getBooleanExtra("model", true))
+        }
     }
 }

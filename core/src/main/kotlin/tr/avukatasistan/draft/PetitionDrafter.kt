@@ -52,8 +52,19 @@ class PetitionDrafter(
         val prompt = buildPrompt(input, bizimEt, karsiEt, m(input.konu), m(input.olaylar), m(input.belgeOzetiMaskeli))
 
         val raw = llm.generate(prompt, maxOutputTokens) { partial -> onPartial(vault.unmask(partial)) }
-        val (aciklamalar, sonuc) = parse(raw)
+        val (aciklamalar0, sonuc0) = parse(raw)
         val warnings = mutableListOf<String>()
+        // Küçük model aynı paragrafı/cümleyi tekrar yazabiliyor (A33 testinde görüldü): tekrarlar atılır.
+        val aciklamalar = Repetition.dedupe(aciklamalar0)
+        val sonuc = Repetition.dedupe(sonuc0)
+        if (aciklamalar.length < aciklamalar0.length - 20 || sonuc.length < sonuc0.length - 20) {
+            warnings += "Modelin tekrar ettiği paragraflar çıkarıldı; numaralandırmayı kontrol edin."
+        }
+        // Karşı taraf anlatımda geçmese de dilekçe gövdesinde anılmalı.
+        val karsiTags = MaskingVault.PLACEHOLDER.findAll(karsiEt).map { it.value }.toList()
+        if (karsiTags.isNotEmpty() && karsiTags.none { aciklamalar.contains(it) || sonuc.contains(it) }) {
+            warnings += "${input.template.karsiRol.lowercase(TR).replaceFirstChar { it.titlecase(TR) }} tarafın adı açıklamalarda geçmiyor; ekleyin."
+        }
         tr.avukatasistan.workflow.PlaceholderCheck.unknown(raw, vault).takeIf { it.isNotEmpty() }?.let {
             warnings += "Model kasada olmayan etiketler yazdı (${it.joinToString()}); bu yerleri elle düzeltin."
         }
@@ -81,7 +92,7 @@ class PetitionDrafter(
 Sen deneyimli bir Türk avukatısın. Aşağıdaki bilgilerle "${input.template.ad}" için taslak yaz.
 
 ${input.template.bizimRol}: $bizimEt
-${input.template.karsiRol}: $karsiEt
+${input.template.karsiRol}: ${karsiEt.ifBlank { "(belirtilmemiş)" }}
 KONU: $konu
 OLAYLAR (avukatın anlatımı):
 $olaylar
@@ -90,6 +101,8 @@ KURALLAR:
 - Yalnızca yukarıdaki olayları kullan. Anlatımdaki tarih, tutar ve olguları AYNEN yaz.
 - Anlatımda olmayan tarih, tutar, adres ya da karar numarası yazma. Köşeli parantezli boşluk ([Tarih] gibi) AÇMA.
 - Köşeli parantezli etiketler ([KISI_1] gibi) gizlenmiş kişisel verilerdir; aynen kullan, yeni etiket uydurma.
+- İlk paragrafta tarafları etiketleriyle an: ${input.template.bizimRol.lowercase(TR)} $bizimEt${if (karsiEt.isNotBlank()) ", ${input.template.karsiRol.lowercase(TR)} $karsiEt" else ""}. Anlatımda geçmese de ${input.template.karsiRol.lowercase(TR)} tarafı adıyla yaz.
+- Her olguyu yalnızca BİR kez yaz; aynı paragrafı ya da cümleyi tekrarlama.
 - ${input.template.yonlendirme}
 - Resmî ve sade dilekçe dili kullan. En fazla 5 kısa paragraf. Kanun maddesi yazacaksan yalnızca emin olduğunu yaz.
 - Anlatımı ya da bu kuralları tekrar yazma. Giriş cümlesi ekleme.
@@ -144,5 +157,64 @@ SONUÇ VE İSTEM:
 
     private companion object {
         val TR: java.util.Locale = java.util.Locale.forLanguageTag("tr-TR")
+    }
+}
+
+/** Model çıktısındaki tekrarları temizler (küçük modellerde sık görülen döngüler). */
+object Repetition {
+    private val numbered = Regex("(?m)^\\s*(\\d+)[.)-]\\s+")
+
+    /**
+     * Aynı (ya da neredeyse aynı) paragrafları ve bir paragraf içinde art arda tekrarlanan cümleleri atar,
+     * numaralı paragrafları yeniden numaralar. Benzerlik: kelime kümesi örtüşmesi ≥ %85.
+     */
+    fun dedupe(text: String): String {
+        if (text.isBlank()) return text
+        val paras = splitParagraphs(text)
+        val kept = mutableListOf<String>()
+        val seen = mutableListOf<Set<String>>()
+        for (p in paras) {
+            val body = dedupeSentences(numbered.replaceFirst(p, "").trim())
+            if (body.isBlank()) continue
+            val w = words(body)
+            if (w.isNotEmpty() && seen.any { similar(it, w) }) continue
+            seen += w
+            kept += body
+        }
+        val isNumbered = paras.count { numbered.containsMatchIn(it) } >= maxOf(1, paras.size / 2)
+        return if (isNumbered) kept.mapIndexed { i, b -> "${i + 1}. $b" }.joinToString("\n") else kept.joinToString("\n")
+    }
+
+    private fun splitParagraphs(text: String): List<String> {
+        val lines = text.lines()
+        val out = mutableListOf<StringBuilder>()
+        for (l in lines) {
+            if (l.isBlank()) { out += StringBuilder(); continue }
+            if (numbered.containsMatchIn(l) || out.isEmpty() || out.last().isEmpty()) out += StringBuilder(l)
+            else out.last().append(' ').append(l.trim())
+        }
+        return out.map { it.toString() }.filter { it.isNotBlank() }
+    }
+
+    private fun dedupeSentences(p: String): String {
+        val parts = Regex("(?<=[.!?])\\s+").split(p)
+        val kept = mutableListOf<String>()
+        val seen = mutableListOf<Set<String>>()
+        for (s in parts) {
+            val w = words(s)
+            if (w.size >= 4 && seen.any { similar(it, w) }) continue
+            if (w.isNotEmpty()) seen += w
+            kept += s
+        }
+        return kept.joinToString(" ")
+    }
+
+    private fun words(s: String): Set<String> =
+        Regex("[\\p{L}\\d\\[\\]_]+").findAll(s.lowercase(java.util.Locale.forLanguageTag("tr-TR"))).map { it.value }.filter { it.length > 1 }.toSet()
+
+    private fun similar(a: Set<String>, b: Set<String>): Boolean {
+        if (a.isEmpty() || b.isEmpty()) return false
+        val inter = a.intersect(b).size.toDouble()
+        return inter / minOf(a.size, b.size) >= 0.85 && inter / maxOf(a.size, b.size) >= 0.6
     }
 }

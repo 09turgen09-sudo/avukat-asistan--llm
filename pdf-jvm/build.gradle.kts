@@ -25,3 +25,6 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+// Uydurma test belgeleri (tools/sahte-belgeler/uret.py ile üretilir).
+sourceSets["test"].resources.srcDir(rootProject.file("testdata"))

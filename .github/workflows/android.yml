@@ -25,6 +25,8 @@ jobs:
         run: ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon | grep -m1 "litertlm-android" | sed 's/^/::notice::/'
       - name: Android APK (release, debug anahtarıyla imzalı)
         run: ./gradlew :app:assembleRelease --no-daemon 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Ağ ve telemetri denetimi
+        run: tools/ag-denetimi.sh
       # Hata satırlarını GitHub "annotation" olarak gösterir (günlüğü açmadan görülsün diye).
       - name: Hata özeti
         if: failure()

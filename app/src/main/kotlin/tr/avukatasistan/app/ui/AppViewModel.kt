@@ -275,6 +275,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(selfTestReport = report) }
     }
 
+    /** Uydurma test belgeleriyle belge testi (bkz. [CorpusTest]). */
+    fun corpusTest(withModel: Boolean) = launchTask("Belge testi", cancellable = true) {
+        val report = CorpusTest(getApplication()).run({ ensureModel() }, withModel) { s -> setBusy(Busy("Belge testi: $s", cancellable = true)) }
+        _state.update { it.copy(selfTestReport = report) }
+    }
+
     // ---------- Genel ----------
 
     fun cancel() {

@@ -13,11 +13,13 @@ class AddressDetector : Detector {
         "(?iu)(?<![\\p{L}])(?:adres(?:i)?|ikamet(?:gah|gâh)?(?:\\s+adresi)?|yerleşim\\s+yeri(?:\\s+adresi)?|tebligat\\s+adresi|iş\\s+adresi|ev\\s+adresi|açık\\s+adres)\\s*[:：]\\s*([^\\n]+)",
     )
 
-    private val word = "[${UPPER}0-9][\\p{L}0-9.'-]*"
+    // Sayıyla başlayan kelime yalnızca nokta/tire ile bitmiyorsa: "4." gibi paragraf numaraları adrese katılmaz.
+    private val word = "(?:[${UPPER}][\\p{L}0-9.'-]*|\\d+(?![\\d.)-])[\\p{L}0-9'-]*)"
     private val strongSuffix =
-        "(?:Mahallesi|MAHALLESİ|Mah\\.|MAH\\.|Mh\\.|MH\\.|Caddesi|CADDESİ|Cad\\.|CAD\\.|Cd\\.|CD\\.|Sokağı|SOKAĞI|Sokak|SOKAK|Sok\\.|SOK\\.|Sk\\.|SK\\.|" +
+        "(?:Mahallesi|MAHALLESİ|Mahalle|Mah\\.|MAH\\.|Mh\\.|MH\\.|Caddesi|CADDESİ|Cadde|CADDE|Cad\\.|CAD\\.|Cd\\.|CD\\.|Sokağı|SOKAĞI|Sokak|SOKAK|Sok\\.|SOK\\.|Sk\\.|SK\\.|" +
             "Bulvarı|BULVARI|Blv\\.|BLV\\.|Bulv\\.|Apartmanı|APARTMANI|Apt\\.|APT\\.|Sitesi|SİTESİ|Köyü|KÖYÜ|Mevkii|MEVKİİ|Plaza|PLAZA|Blok|BLOK|Bl\\.)"
-    private val strong = Regex("(?:$word\\s+){0,4}$strongSuffix(?![\\p{L}])")
+    // Kelimeler arasında yalnızca aynı satırdaki boşluk: başka satırdaki numaralar (baro sicil no vb.) adrese karışmaz.
+    private val strong = Regex("(?:$word[ \\t]+){0,4}$strongSuffix(?![\\p{L}])")
     private val weakParts = listOf(
         Regex("(?iu)(?<![\\p{L}])(?:kapı\\s+)?no\\s*[:.]?\\s*\\d+[a-zA-Z]?(?:\\s*/\\s*\\d+[a-zA-Z]?)?"),
         Regex("(?iu)(?<![\\p{L}])(?:kat|k)\\s*[:.]\\s*-?\\d+"),

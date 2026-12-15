@@ -15,6 +15,23 @@ object NameLists {
         "işçi", "kiracı", "malik", "maliki", "şikayetçi", "şikâyetçi", "ihbar", "savcı", "savcısı", "yetkilisi",
         "müdürü", "ortağı", "kefil", "keşideci", "lehtar", "hamil", "ciranta", "itiraz", "eden", "dr", "dr.", "prof", "prof.",
         "uzman", "doç", "doç.", "sn", "sn.", "zabıt", "üye", "başkan", "reis", "arabulucu",
+        // 2026-12 eklenenler (trafik/iş/aile belgeleri): ardından çoğunlukla kişi adı gelir.
+        "sürücü", "sürücüsü", "yolcu", "yaya", "maktul", "işveren", "işvereni", "çalışan", "yönetici", "yöneticisi",
+        "kardeşi", "arkadaşı", "komşusu", "oğlu", "kızı", "amcası", "dayısı", "teyzesi", "halası", "yeğeni", "torunu",
+        "damadı", "gelini", "nişanlısı", "ustabaşı", "memur", "memuru", "komiser", "doktor", "hemşire",
+        "öğretmen", "öğretmeni", "öğrenci", "öğrencisi", "doğumlu", "çocuğu", "çocukları",
+    )
+
+    /** 81 il adı (küçük harf). Kişi adı sanılmasın diye ("murisi İzmir'e götürdü"); adres içindeyse adres dedektörü maskeler. */
+    val provinces: Set<String> = setOf(
+        "adana", "adıyaman", "afyonkarahisar", "afyon", "ağrı", "amasya", "ankara", "antalya", "artvin", "balıkesir",
+        "bilecik", "bingöl", "bitlis", "bolu", "burdur", "bursa", "çanakkale", "çankırı", "çorum", "denizli", "diyarbakır",
+        "edirne", "elazığ", "erzincan", "erzurum", "eskişehir", "gaziantep", "giresun", "gümüşhane", "hakkari", "hatay",
+        "ısparta", "isparta", "mersin", "istanbul", "izmir", "kars", "kastamonu", "kayseri", "kırklareli", "kırşehir", "kocaeli",
+        "konya", "kütahya", "malatya", "manisa", "kahramanmaraş", "mardin", "muğla", "muş", "nevşehir", "niğde", "ordu", "rize",
+        "sakarya", "samsun", "siirt", "sinop", "sivas", "tekirdağ", "tokat", "trabzon", "tunceli", "şanlıurfa", "uşak", "van",
+        "yozgat", "zonguldak", "aksaray", "bayburt", "karaman", "kırıkkale", "batman", "şırnak", "bartın", "ardahan", "iğdır",
+        "yalova", "karabük", "kilis", "osmaniye", "düzce",
     )
 
     /** İsim dizisini kesen büyük harfli kurum/hukuk kelimeleri (küçük harf). */
@@ -42,6 +59,7 @@ object NameLists {
         "itirazın", "iptali", "tazminat", "alacak", "boşanma", "nafaka", "velayet", "tespit", "tespiti", "men'i", "müdahale",
         "bey", "hanım", "beyefendi", "hanımefendi", "efendi",
     )
+
 
     private fun load(name: String): Set<String> {
         val stream = NameLists::class.java.getResourceAsStream(name)
@@ -79,6 +97,10 @@ class NameDetector(
     )
     private val honorificAfter = Regex("^\\s+(?:Bey|Hanım|Beyefendi|Hanımefendi|BEY|HANIM)(?![\\p{L}])")
     private val kinshipAfter = Regex("^\\s+(?:oğlu|kızı|OĞLU|KIZI)(?![\\p{L}])")
+    /** Ardından kimlik/telefon bilgisi gelen ad: "Saniye Ocaklı (Tel: ...)", "Zeliha KARAKOÇ (T.C. Kimlik No: ...)". */
+    /** "Ekin adında", "Defne isimli": ardından ad bildiren kelime gelir. */
+    private val namedAfter = Regex("^\\s+(?:adında|adlı|isimli|ismindeki|adındaki|adlı)(?![\\p{L}])")
+    private val idAfter = Regex("^\\s*[(,]\\s*(?:T\\.?\\s?C\\.?|TCKN|Kimlik|Tel|GSM|Cep|Telefon|Doğum|D\\.\\s?T)", RegexOption.IGNORE_CASE)
 
     override fun detect(text: String): List<Detection> {
         val tokens = NAME_WORD_RE.findAll(text).map { Tok(it.range.first, it.range.last + 1, it.value) }.toList()
@@ -91,13 +113,25 @@ class NameDetector(
             val lineStart = text.lastIndexOf('\n', run[0].start - 1) + 1
             val before = text.substring(maxOf(lineStart, run[0].start - 40), run[0].start)
             if (roleBefore.containsMatchIn(before)) {
-                found += span(text, run.take(4), "isim-rol")
+                // "murisi İzmir'e götürdü": rol kelimesinden sonra gelen il adı kişi adı değildir.
+                // İl adı soyad olabilir ("Ahmet Bolu"), bu yüzden yalnızca dizinin başındaysa atlanır.
+                val named = run.dropWhile { it.key in NameLists.provinces }
+                if (named.isNotEmpty()) found += span(text, named.take(4), "isim-rol")
                 continue
             }
             // Kural 4: Bey/Hanım, oğlu/kızı.
             val after = text.substring(run.last().end, minOf(text.length, run.last().end + 16))
             if (honorificAfter.containsMatchIn(after) || kinshipAfter.containsMatchIn(after)) {
                 found += span(text, run.takeLast(3), "isim-hitap")
+                continue
+            }
+            if (namedAfter.containsMatchIn(after)) {
+                found += span(text, run.takeLast(3), "isim-adinda")
+                continue
+            }
+            // Kural 4b: ardından kimlik no / telefon gelen 2-4 kelimelik büyük harfli dizi.
+            if (run.size in 2..4 && idAfter.containsMatchIn(after)) {
+                found += span(text, run, "isim-kimlik")
                 continue
             }
             // Kural 2 ve 3: sözlük.
@@ -135,7 +169,7 @@ class NameDetector(
         return Detection(s, e, EntityType.KISI, text.substring(s, e), name, Priority.KISI)
     }
 
-    /** Aralarında yalnızca tek satırlık boşluk olan ardışık ad kelimelerini gruplar; durak kelimelerde böler. */
+    /** Aralarında yalnızca boşluk (en fazla bir satır sonu) olan ardışık ad kelimelerini gruplar; durak kelimelerde böler. */
     private fun buildRuns(text: String, tokens: List<Tok>): List<List<Tok>> {
         val runs = mutableListOf<MutableList<Tok>>()
         var cur = mutableListOf<Tok>()
@@ -145,7 +179,9 @@ class NameDetector(
                 // "Mah." gibi kısaltmaların ardından nokta gelir; nokta+harf kısaltma işaretidir.
                 (t.end < text.length && text[t.end] == '.' && Turkish.lower(t.text + ".") in NameLists.stopWords)
             val gap = if (prevEnd >= 0) text.substring(prevEnd, t.start) else ""
-            val contiguous = prevEnd >= 0 && gap.isNotEmpty() && gap.length <= 3 && gap.all { it == ' ' || it == '\t' }
+            // PDF'te ad satır sonunda bölünebilir ("... Saniye\nOcaklı (Tel: ..."): tek satır sonu da kabul edilir.
+            val contiguous = prevEnd >= 0 && gap.isNotEmpty() && gap.all { it == ' ' || it == '\t' || it == '\n' || it == '\r' } &&
+                (gap.length <= 3 || ('\n' in gap && gap.length <= 6)) && gap.count { it == '\n' } <= 1
             if (!contiguous || stop) {
                 if (cur.isNotEmpty()) runs += cur
                 cur = mutableListOf()

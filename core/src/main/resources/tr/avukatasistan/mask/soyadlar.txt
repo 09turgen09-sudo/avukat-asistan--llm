@@ -1,2 +1,7 @@
 # Yaygın Türkçe soyadları (küçük harf).
 acar akbaş akbulut akgül akın akkaya akkuş akman aksoy aktaş aktürk akyol akyüz albayrak alkan altıntaş altun arslan aslan ateş avcı aydemir aydın aydoğan ayhan baş başaran bayram bayrak bilgin bilgiç bozkurt bulut can coşkun çakır çakmak çelik çetin çiftçi çınar demir demirci demirel doğan doğru duman durmaz duran eren erdem erdoğan ergin erol ertürk eser gök gökçe güler gül gümüş gündoğdu güneş güven işık ışık kaçar kahraman kalkan kandemir kaplan kara karabulut karaca karadağ karakaya karakuş karaman kaya kaymaz keskin kılıç kılınç kırmızı kızıl koç korkmaz köse kurt kuş metin oral orhan oruç ozan öz özbek özcan özdemir özer özgür özkan özmen öztürk polat sarı sarıkaya sevim sezer sönmez şahin şen şimşek taş taşdemir tekin temel toprak tosun turan tunç tuna turgut uçar uysal uzun ünal ünlü yalçın yaman yavuz yazıcı yıldırım yıldız yılmaz yiğit yüksel yurt yücel
+# Ek (2026-12; test belgelerindeki soyadlar bilerek eklenmedi, yer adı/sıradan kelime olanlar alınmadı)
+abacı akgün akçay akyıldız altay arıkan atalay babacan bakır balcı başar bayraktar bektaş bilici cebeci çağlar çalışkan
+dalkılıç demirtaş dinç dikmen ekici erbaş ergün eroğlu ertaş gezer gültekin günay gündüz gürbüz hacıoğlu kahveci
+karaaslan karagöz karahan kaygusuz kayhan kocabaş kocaman kurnaz kutlu özkaya öztekin soylu sevinç solmaz soysal taşçı
+topal tuncer türkmen ulusoy uslu uyar varol yaşar yazgan

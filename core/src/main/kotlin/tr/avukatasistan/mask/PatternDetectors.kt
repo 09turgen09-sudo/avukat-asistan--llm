@@ -105,6 +105,12 @@ class CreditCardDetector : Detector {
         re.detections(text, EntityType.KREDI_KARTI, "kart", Priority.KART) { Checksums.isValidLuhn(Turkish.digits(it.value)) }
 }
 
+/** Sosyal medya kullanıcı adı: "@burak.cakir_06". E-postanın "@alan.com" kısmı (öncesinde harf var) eşleşmez. */
+class SocialHandleDetector : Detector {
+    private val re = Regex("(?<![\\p{L}\\d._%+-])@[\\p{L}\\d_](?:[\\p{L}\\d._]{1,28}[\\p{L}\\d_])?")
+    override fun detect(text: String) = re.detections(text, EntityType.DIGER, "sosyal-medya", Priority.EPOSTA - 1)
+}
+
 class EmailDetector : Detector {
     private val re = Regex("(?i)[a-z0-9._%+\\-çğıöşü]+@[a-z0-9.\\-çğıöşü]+\\.[a-z]{2,}")
     override fun detect(text: String) = re.detections(text, EntityType.EPOSTA, "eposta", Priority.EPOSTA)
@@ -118,7 +124,10 @@ class PhoneDetector : Detector {
     private val shortRe = Regex("(?<![\\d])444[\\s.-]?\\d{2}[\\s.-]?\\d{2}$NA")
 
     override fun detect(text: String): List<Detection> {
-        val out = re.detections(text, EntityType.TELEFON, "telefon", Priority.TELEFON).toMutableList()
+        // "(0543 902 11 76)": açılış parantezi eşleşip kapanışı eşleşmediyse parantez metinde kalsın.
+        val out = re.detections(text, EntityType.TELEFON, "telefon", Priority.TELEFON).map { d ->
+            if (d.text.startsWith("(") && !d.text.contains(')')) d.copy(start = d.start + 1, text = d.text.substring(1)) else d
+        }.toMutableList()
         // 444'lü kurumsal hatlar kişisel veri değil; maskelemiyoruz.
         out.removeAll { d -> shortRe.matches(d.text.trim()) }
         return out
@@ -168,6 +177,17 @@ class BirthDateDetector : Detector {
             bornYear.detections(text, EntityType.DOGUM_TARIHI, "dogum", Priority.DOGUM_TARIHI, 1)
 }
 
+/**
+ * Harf ve rakam karışık uzun kimlikler: şasi no (VIN), seri no, abonelik kodu ("NM0KXXTTGKMB42719").
+ * En az 10 karakter, en az 3 rakam ve 2 büyük harf; tamamı büyük harf/rakam.
+ */
+class AlnumIdDetector : Detector {
+    private val re = Regex("(?<![\\p{L}\\d])[A-Z0-9]{10,24}(?![\\p{L}\\d])")
+    override fun detect(text: String) = re.detections(text, EntityType.NUMARA, "harf-rakam-no", Priority.NUMARA) { m ->
+        m.value.count { it.isDigit() } >= 3 && m.value.count { it.isLetter() } >= 2
+    }
+}
+
 /** 9 haneden uzun her sayı dizisi (hesap no, abone no, MERSİS, poliçe no ...). En düşük öncelik. */
 class LongNumberDetector : Detector {
     private val re = Regex("$NB\\d{9,}$NA")
@@ -207,7 +227,13 @@ class LabeledFieldDetector : Detector {
         "tapu\\s+kaydı" to EntityType.DIGER,
     )
     private val res = labels.map { (label, type) ->
-        Regex("(?iu)(?<![\\p{L}])$label\\s*[:：]\\s*([^\\n,;]{1,80})") to type
+        // Numara alanlarında değer kısa tutulur ("Abone No: 4100288371) birikmiş borçlar ..." cümlesi yutulmasın).
+        val value = when (type) {
+            EntityType.NUMARA -> "([\\p{L}\\d][\\p{L}\\d./-]*(?:[ ]?[\\d][\\d./-]*){0,4})"
+            EntityType.KISI -> "((?-i:(?:[${UPPER}][\\p{L}'-]*[ \\t]*){1,4}))"
+            else -> "([^\\n,;()]{1,60})"
+        }
+        Regex("(?iu)(?<![\\p{L}])$label\\s*[:：]\\s*$value") to type
     }
 
     override fun detect(text: String): List<Detection> = res.flatMap { (re, type) ->
@@ -228,14 +254,16 @@ class CompanyDetector : Detector {
     private val word = "[${UPPER}0-9][\\p{L}0-9&'.-]*"
     private val suffix =
         "(?:A\\.\\s?Ş\\.?|Anonim\\s+Şirketi|ANONİM\\s+ŞİRKETİ|Ltd\\.?\\s?Şti\\.?|LTD\\.?\\s?ŞTİ\\.?|Limited\\s+Şirketi|LİMİTED\\s+ŞİRKETİ|Kollektif\\s+Şirketi|Komandit\\s+Şirketi|Kooperatifi|KOOPERATİFİ)"
-    private val re = Regex("((?:$word\\s+){1,8})$suffix")
+    // "Marmara Lojistik ve Depolama A.Ş.", "Doğuş Tekstil San. ve Tic. A.Ş.": araya giren "ve"/"&" unvanın parçasıdır.
+    private val re = Regex("((?:$word[ \\t]+(?:(?:ve|VE|&)[ \\t]+)?){1,8})$suffix")
+    private val numbering = Regex("^\\d+[-.)]?$")
 
     override fun detect(text: String): List<Detection> = re.findAll(text).mapNotNull { m ->
         // Baştaki rol kelimelerini (Davalı, Müvekkil ...) unvandan çıkar.
         var start = m.range.first
         val tokens = Regex("\\S+").findAll(m.groupValues[1]).toList()
         for (t in tokens) {
-            if (Turkish.key(t.value) in NameLists.roleWords || Turkish.key(t.value) in NameLists.stopWords) {
+            if (Turkish.key(t.value) in NameLists.roleWords || Turkish.key(t.value) in NameLists.stopWords || numbering.matches(t.value)) {
                 start = m.range.first + t.range.last + 1
                 while (start < text.length && text[start].isWhitespace()) start++
             } else break
