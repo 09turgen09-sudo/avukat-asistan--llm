@@ -44,7 +44,7 @@ object DevirNotuYazici {
 
         val sb = StringBuilder()
         sb.appendLine(BASLIK)
-        sb.appendLine("CLAUDE İÇİN: Bu not avukatın telefonunda KVKK maskelemesinden geçti. [KISI_1] gibi etiketleri aynen kullan; gerçek değeri tahmin etme ya da sorma (avukat cevabını telefonda geri açacak). \"${girdi.urun.skill}\" becerisini uygula; araştırmayı Kendi Yargı araçlarıyla yap.")
+        sb.appendLine("CLAUDE İÇİN: Bu not avukatın telefonunda KVKK maskelemesinden geçti. [KISI_1] gibi etiketleri aynen kullan; gerçek değeri tahmin etme ya da sorma (avukat cevabını telefonda geri açacak). \"${girdi.urun.skill}\" becerisini uygula. Notta telefonun önerdiği sorgular ve bulduğu kararlar yalnızca başlangıçtır: araştırmayı Kendi Yargı araçlarıyla her durumda kendin, bağımsız olarak yap.")
         sb.appendLine()
         val ana = girdi.urun.anaUrun?.takeIf { it.ad != girdi.urun.ad }
         sb.appendLine("İSTENEN ÜRÜN: ${girdi.urun.ad}${ana?.let { " → ${it.ad}" }.orEmpty()} (${girdi.urun.kol.ad}) · beceri: ${girdi.urun.skill}")
