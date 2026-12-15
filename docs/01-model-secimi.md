@@ -1,9 +1,9 @@
 # 01 – Model ve Çalıştırıcı Seçimi (Karar Notu)
 
-Tarih: 15 Aralık 2026 · Durum: Öneri (kullanıcı onayı bekleniyor) · Rev. 3: hedef cihaz Galaxy A33 5G olarak değiştirildi
+Tarih: 15 Aralık 2026 · Durum: Öneri (kullanıcı onayı bekleniyor) · Rev. 4: A33 üzerinde gerçek hız ölçümü eklendi
 
 ## Bağlam ve kısıtlar
-- Hedef cihaz: **Samsung Galaxy A33 5G** – Exynos 1280 (5 nm; 2× Cortex-A78 2,4 GHz + 6× A55), Mali-G68 MP4 GPU, **6 GB RAM** (kullanıcı teyitli), Android 16 / One UI 8, güncelleme desteği 2027'ye kadar.
+- Hedef cihaz: **Samsung Galaxy A33 5G** – Exynos 1280 (5 nm; 2× Cortex-A78 2,4 GHz + 6× A55), Mali-G68 MP4 GPU, **6 GB RAM** (~5,3 GB kullanılabilir), cihazda kurulu sürüm **Android 14** (Android 16'ya kadar güncellenebilir), güncelleme desteği 2027'ye kadar.
 - Yedek/test cihazı: Samsung Galaxy M31s – Exynos 9611, Mali-G72 MP3, 6 GB. Android'in kendisi ve açık uygulamalar 2,5–3,5 GB kullanır; modele pratikte **~2–2,5 GB** kalır.
 - Görevler: Türkçe hukuki belge özetleme, KVKK maskelemeye yardım, dilekçe taslağı.
 - **Öncelik: veri sızıntısı olmaması.** İnternet yalnızca kullanıcının kendi sunucusuna (Kendi Yargı MCP), yalnızca maskelenmiş metinle.
@@ -14,7 +14,7 @@ Tarih: 15 Aralık 2026 · Durum: Öneri (kullanıcı onayı bekleniyor) · Rev. 
 |---|---|
 | **Ana model** | **Gemma 4 E2B** (instruction-tuned, int4, `gemma-4-E2B-it.litertlm`, 2,58 GB) |
 | **Hedef telefon** | **Galaxy A33 5G** (M31s'ten ~1,5–2 kat hızlı, güncel güvenlik yamaları) |
-| **Çalıştırıcı** | **LiteRT-LM**; A33'te GPU (Mali-G68) ve CPU ölçülüp hızlı olan seçilecek |
+| **Çalıştırıcı** | **LiteRT-LM** (v0.20.x); A33'te okuma GPU'da, yazma CPU'da daha hızlı (ölçüm aşağıda) |
 | **E4B** | **Kullanılmayacak** (A33 6 GB; bellek sınırda) |
 | **İkinci çalıştırıcı (opsiyonel)** | llama.cpp (GGUF) – Türkçe/hukuk ince ayarlı modelleri denemek için |
 | **Uzun/ağır işler** | **Her şey telefonda** (kullanıcı kararı, 15.12.2026). Hiçbir LLM işi için metin cihazdan çıkmaz |
@@ -25,9 +25,9 @@ Tarih: 15 Aralık 2026 · Durum: Öneri (kullanıcı onayı bekleniyor) · Rev. 
 |---|---|---|
 | İşlemci | Exynos 1280, 5 nm, 2× Cortex-A78 | Exynos 9611, 10 nm, 4× Cortex-A73 |
 | GPU | Mali-G68 MP4 (2022) | Mali-G72 MP3 (2018) |
-| Android | 16 (One UI 8), destek 2027'ye kadar | 12, güvenlik güncellemeleri bitmiş |
-| E2B yazma hızı (tahmin) | **~6–9 token/sn** | ~4–6 token/sn |
-| 5 sayfa özet (tahmin) | **~40–60 sn** | ~1–1,5 dk |
+| Android | 14 kurulu (16'ya güncellenebilir), destek 2027'ye kadar | 12, güvenlik güncellemeleri bitmiş |
+| E2B yazma hızı | **7,1–8,3 token/sn (ölçüldü, CPU)** | ~4–6 token/sn |
+| 5 sayfa (2.593 token) okuyup 256 token özet | **~70–80 sn (ölçüldü)** | ~1–1,5 dk |
 | 1–2 sayfa dilekçe taslağı (tahmin) | **~1,5–2 dk** | ~2,5–3 dk |
 
 Tahmin dayanağı: Exynos 2200'lü Galaxy S23 FE'de llama.cpp ile Gemma 4 E2B ~11 token/sn (XDA ölçümü); Raspberry Pi 5'te LiteRT-LM CPU ile 7,6 token/sn. A33 bu ikisinin altında, M31s'in üstünde. Gerçek değerler Adım 3'te ölçülecek.
@@ -35,6 +35,25 @@ Tahmin dayanağı: Exynos 2200'lü Galaxy S23 FE'de llama.cpp ile Gemma 4 E2B ~1
 **KVKK açısından da A33 tercih edilmeli:** güvenlik güncellemesi alan bir telefon, avukatlık belgeleri için zorunlu sayılmalı. Güncelleme almayan M31s'te gerçek müvekkil belgesi işlenmemeli; yalnızca sahte belgelerle test cihazı olarak kullanılabilir.
 
 **RAM:** A33 6 GB (kullanıcı teyit etti), bu yüzden model kesin olarak **Gemma 4 E2B**; E4B denenmeyecek.
+
+## A33 gerçek ölçüm (15.12.2026)
+Koşullar: Galaxy A33 5G (SM-A336E), Android 14; model `gemma-4-E2B-it.litertlm` (2,48 GB); LiteRT-LM v0.20.1 C API ile NDK'da derlenen küçük test programı. Girdi: **uydurma** Türkçe dilekçe, 2.593 token; görev "10 maddede özetle"; çıktı 256 token; her arka uç 2 kez.
+
+| | CPU | GPU (Mali-G68, OpenCL) |
+|---|---|---|
+| Okuma (prefill) | 68,5–69,6 token/sn | **129,6–138,4 token/sn** |
+| Yazma (decode) | **7,1–8,3 token/sn** | 4,4 token/sn |
+| İlk kelimeye kadar | 37–38 sn | **19–20 sn** |
+| Toplam süre | 70–75 sn | 78–79 sn |
+| Tepe bellek | ~1,9 GB | ~2,2–2,3 GB |
+| Model yükleme | 5,7 sn ilk, 0,6 sn sonra | 60 sn ilk (GPU derleme), ~6 sn sonra |
+
+Sonuçlar:
+- Model A33'te **çalışıyor ve çökmedi**; Türkçe özet yapılandırılmış ve tutarlıydı.
+- Kısa cevaplı işler (maskeleme kontrolü, kısa özet): GPU. Uzun metin üretimi (dilekçe): CPU. Uygulama işe göre arka uç seçmeli.
+- Boşta ~2,3 GB RAM vardı; arka planda ağır uygulama varken sistem uygulamayı kapatabilir. Uygulama ön planda çalışmalı.
+- **Bağlam sınırı 4.096 token** (bu model dosyasında). ~5.400 tokenlik metin reddedildi → uzun evraklar parçalara bölünüp özetlenecek (Adım 2–3).
+- Google'ın hazır Android test programı (v0.11.0) Gemma 4 dosyasını açamadı; güncel sürümde Android GPU hızlandırıcısı ayrı yayımlanmamış, test eski hızlandırıcı ile yapıldı ("kv_cache" uyarıları). GPU yazma hızı gerçek uygulamada daha iyi olabilir; Adım 3'te tekrar ölçülecek.
 
 ## Ek: Galaxy M31s ayrıntıları (yedek cihaz)
 - **Bellek:** E2B CPU'da ~1,7 GB tepe bellek kullanır (S26 Ultra ölçümü). One UI 4 + arka plan uygulamaları ~3–3,5 GB kullandığı için sığar, ama uygulama çalışırken başka ağır uygulama açık olmamalı. E4B (CPU'da ~3,3 GB) arka plan öldürmelerine yol açar.
@@ -85,7 +104,7 @@ Neden Gemma 4 E2B: 6 GB'ta güvenle çalışan en güçlü çok dilli model; Apa
 5. Belgeler uygulamanın şifreli özel depolamasında tutulur, yedeklemeye (Android Auto Backup) dahil edilmez.
 
 ## Riskler ve açık sorular
-- A33 ve M31s hız tahminleri referans cihazlardan türetildi; Adım 3'te gerçek cihazda ölçülecek. Android sürümü (One UI 4 / Android 12) LiteRT-LM'in minimum gereksinimine karşı kontrol edilecek.
+- A33 hızı ölçüldü (yukarıda); M31s değerleri hâlâ tahmin.
 - Uzun işlemlerde telefon ısınabilir ve pil tüketimi artar; işlemler arka planda bildirimle çalıştırılmalı.
 - Uzun belgeler: 128K bağlam teoride var, ama 6 GB'ta pratik sınır ~4–8K token. Uzun dilekçe/kararlar parça parça özetlenecek (map-reduce).
 - 2B model hukuki muhakemede hata yapabilir: çıktılar taslaktır, avukat kontrolü şarttır; atıf/içtihat doğrulaması Kendi Yargı MCP ile yapılır.
