@@ -19,9 +19,15 @@ class OutboundGuard(private val engine: MaskingEngine = MaskingEngine()) {
         val leaks = mutableListOf<Leak>()
         if (vault != null) {
             val hay = squash(text)
-            for (orig in vault.originals()) {
+            for ((ph, orig) in vault.entries()) {
                 val needle = squash(orig)
-                if (needle.length >= 3 && containsWord(hay, needle)) leaks += Leak("kasadaki değer metinde", mask(orig))
+                if (needle.length >= 3 && containsWord(hay, needle)) {
+                    leaks += Leak("kasadaki değer metinde", mask(orig))
+                } else if (ph.startsWith("[KISI_")) {
+                    // Ad ya da soyad tek başına da sızıntıdır ("Topraklı kira tespiti").
+                    KnownEntityDetector.personTokens(orig).map(::squash).firstOrNull { it.length >= 3 && containsWord(hay, it) }
+                        ?.let { leaks += Leak("kasadaki kişi adının bir parçası metinde", mask(it)) }
+                }
             }
         }
         for (d in engine.detect(text)) leaks += Leak("${d.type.aciklama} (${d.detector})", mask(d.text))

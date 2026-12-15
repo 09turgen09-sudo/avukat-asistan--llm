@@ -1,0 +1,54 @@
+package tr.avukatasistan.draft
+
+import tr.avukatasistan.llm.LocalLlm
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PetitionDrafterTest {
+    private val input = PetitionInput(
+        template = PetitionTemplates.byId("dava"),
+        mahkeme = "İstanbul Anadolu 5. Asliye Hukuk Mahkemesi",
+        bizim = listOf(Party("Gülizar Topraklı", "TCKN: 12345678950, Caferağa Mah. Moda Cad. No:12 Kadıköy/İstanbul")),
+        karsi = listOf(Party("Fadimana Yücetepe")),
+        vekil = "Av. Mehmet Ali Karabulut",
+        konu = "50.000 TL kira alacağının tahsili",
+        olaylar = "Müvekkil Gülizar Topraklı, Fadimana Yücetepe'ye daireyi kiraya verdi. Yücetepe 2024 Mart'tan beri kira ödemiyor. Tel 0532 123 45 67.",
+    )
+
+    @Test fun promptHasNoPersonalDataAndOutputIsUnmasked() {
+        var prompt = ""
+        val llm = LocalLlm { p ->
+            prompt = p
+            "AÇIKLAMALAR:\n1. Müvekkil [KISI_1], davalı [KISI_2] ile kira sözleşmesi yapmıştır.\n\nSONUÇ VE İSTEM:\nAlacağın [KISI_2]'den tahsiline karar verilmesini talep ederiz."
+        }
+        val d = PetitionDrafter(llm).draft(input)
+        for (s in listOf("Gülizar", "Topraklı", "Fadimana", "Yücetepe", "12345678950", "Caferağa", "Karabulut", "0532")) {
+            assertFalse(prompt.contains(s, ignoreCase = true), "İstemde açık veri: $s")
+        }
+        assertTrue(d.text.startsWith("İSTANBUL ANADOLU 5. ASLİYE HUKUK MAHKEMESİ HAKİMLİĞİNE"))
+        assertTrue(d.text.contains("Müvekkil Gülizar Topraklı, davalı Fadimana Yücetepe ile"), d.text)
+        assertTrue(d.text.contains("TCKN: 12345678950"), "Başlık gerçek değerle yazılmalı")
+        assertTrue(d.text.contains("Fadimana Yücetepe'den tahsiline"))
+        assertTrue(d.text.contains("Davacı Vekili\nAv. Mehmet Ali Karabulut"))
+        assertTrue(d.warnings.isEmpty(), d.warnings.toString())
+    }
+
+    @Test fun parseWithoutHeadingsPutsAllInExplanations() {
+        val (a, s) = PetitionDrafter(LocalLlm { "" }).parse("1. Bir.\n2. İki.")
+        assertEquals("1. Bir.\n2. İki.", a)
+        assertEquals("", s)
+    }
+
+    @Test fun parseMarkdownHeadings() {
+        val (a, s) = PetitionDrafter(LocalLlm { "" }).parse("## **AÇIKLAMALAR:**\n1. Bir.\n\n**SONUÇ VE İSTEM:** Kabulü.")
+        assertEquals("1. Bir.", a)
+        assertEquals("Kabulü.", s)
+    }
+
+    @Test fun warnsOnInventedTagsAndArticles() {
+        val d = PetitionDrafter(LocalLlm { "AÇIKLAMALAR:\n1. [KISI_9] TBK m. 315 uyarınca temerrüde düştü.\nSONUÇ VE İSTEM:\nKabulü." }).draft(input)
+        assertEquals(2, d.warnings.size, d.warnings.toString())
+    }
+}
