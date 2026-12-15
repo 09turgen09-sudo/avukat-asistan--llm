@@ -97,6 +97,8 @@ class SelfTest(private val context: Context) {
         }
         val promptLeaks = listOf("Gülizar", "Topraklı", "12345678950", "Karabulut").filter { draftPrompt.contains(it, ignoreCase = true) }
         line("  Modele giden istemde açık veri: ${if (promptLeaks.isEmpty()) "YOK ✓" else promptLeaks.joinToString()}")
+        val facts = listOf("50.000", "2024").filter { !draft.text.contains(it) }
+        line("  Anlatımdaki tutar ve tarih taslakta: ${if (facts.isEmpty()) "VAR ✓" else "EKSİK: " + facts.joinToString()}")
         line("  Uyarılar: ${draft.warnings.ifEmpty { listOf("yok") }.joinToString(" | ")}")
         line("  Taslağın maskeli gövdesi:")
         draft.maskedBody.lines().forEach { line("    $it") }

@@ -41,6 +41,12 @@ class PetitionDrafterTest {
         assertEquals("", s)
     }
 
+    @Test fun echoedPromptIsCut() {
+        val (a, s) = PetitionDrafter(LocalLlm { "" }).parse("AÇIKLAMALAR:\n1. Bir.\nSONUÇ VE İSTEM:\nKabulü.\n\nAVUKATIN ANLATIMI:\n<<<\nMüvekkil...\n>>>")
+        assertEquals("1. Bir.", a)
+        assertEquals("Kabulü.", s)
+    }
+
     @Test fun parseMarkdownHeadings() {
         val (a, s) = PetitionDrafter(LocalLlm { "" }).parse("## **AÇIKLAMALAR:**\n1. Bir.\n\n**SONUÇ VE İSTEM:** Kabulü.")
         assertEquals("1. Bir.", a)

@@ -78,34 +78,34 @@ class PetitionDrafter(
         olaylar: String,
         ozet: String,
     ): String = """
-Sen deneyimli bir Türk avukatısın. "${input.template.ad}" için taslak yazacaksın.
+Sen deneyimli bir Türk avukatısın. Aşağıdaki bilgilerle "${input.template.ad}" için taslak yaz.
+
 ${input.template.bizimRol}: $bizimEt
 ${input.template.karsiRol}: $karsiEt
 KONU: $konu
+OLAYLAR (avukatın anlatımı):
+$olaylar
+${if (ozet.isNotBlank()) "\nİLGİLİ BELGENİN ÖZETİ:\n$ozet\n" else ""}
+KURALLAR:
+- Yalnızca yukarıdaki olayları kullan. Anlatımdaki tarih, tutar ve olguları AYNEN yaz.
+- Anlatımda olmayan tarih, tutar, adres ya da karar numarası yazma. Köşeli parantezli boşluk ([Tarih] gibi) AÇMA.
+- Köşeli parantezli etiketler ([KISI_1] gibi) gizlenmiş kişisel verilerdir; aynen kullan, yeni etiket uydurma.
+- ${input.template.yonlendirme}
+- Resmî ve sade dilekçe dili kullan. En fazla 5 kısa paragraf. Kanun maddesi yazacaksan yalnızca emin olduğunu yaz.
+- Anlatımı ya da bu kuralları tekrar yazma. Giriş cümlesi ekleme.
 
-Köşeli parantezli etiketler ([KISI_1] gibi) gizlenmiş kişisel verilerdir. Onları AYNEN kullan, yeni etiket uydurma.
-${input.template.yonlendirme}
-Resmî ve sade dilekçe dili kullan. Anlatımda olmayan olgu, tarih, tutar ya da karar numarası UYDURMA.
-Kanun maddesi yazacaksan yalnızca emin olduğunu yaz.
-Anlatımda verilmeyen bilgi için köşeli parantezli boşluk ([Tarih] gibi) AÇMA; o bilgiyi hiç yazma.
-En fazla 6 paragraf yaz, kısa tut. Giriş cümlesi ya da açıklama ekleme, doğrudan "AÇIKLAMALAR:" ile başla.
-
-Sadece iki bölüm yaz ve başlıkları aynen kullan:
+Yalnızca şu iki başlıkla yaz:
 AÇIKLAMALAR:
 1. ...
 SONUÇ VE İSTEM:
 ...
-
-AVUKATIN ANLATIMI:
-<<<
-$olaylar
->>>
-${if (ozet.isNotBlank()) "\nİLGİLİ BELGENİN ÖZETİ:\n<<<\n$ozet\n>>>\n" else ""}
 """.trim()
 
     /** Model çıktısını iki bölüme ayırır; başlık bulunamazsa tamamı açıklamalara konur. */
     fun parse(raw: String): Pair<String, String> {
-        val text = raw.replace("**", "").replace(Regex("(?m)^#+\\s*"), "").trim()
+        var text = raw.replace("**", "").replace(Regex("(?m)^#+\\s*"), "").trim()
+        // Küçük model bazen istemin bir kısmını (anlatım, kurallar) cevabın sonuna geri yazar; kesilir.
+        Regex("(?im)^\\s*(AVUKATIN ANLATIMI|OLAYLAR \\(avukat|İLGİLİ BELGENİN ÖZETİ|KURALLAR\\s*:|<<<)").find(text)?.let { text = text.substring(0, it.range.first).trim() }
         val sonucRe = Regex("(?im)^\\s*SONUÇ\\s+VE\\s+(İSTEM|TALEP)\\s*:?\\s*$|(?im)^\\s*SONUÇ\\s+VE\\s+(İSTEM|TALEP)\\s*:")
         val acikRe = Regex("(?im)^\\s*AÇIKLAMALAR\\s*:?")
         val sm = sonucRe.find(text)
