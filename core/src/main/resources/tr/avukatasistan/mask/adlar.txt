@@ -25,3 +25,12 @@ uğur ufuk ulaş ulvi umut utku
 vahit vedat veli vildan volkan
 yahya yakup yalçın yasemin yasin yaşar yavuz yeliz yeşim yıldız yılmaz yiğit yunus yusuf yüksel
 zafer zahide zehra zekeriya zeki zerrin zeynep zübeyde zühal
+# Ek (2026-12, gerçekçi sahte belgelerle testten sonra; test belgelerindeki adlar bilerek eklenmedi)
+abdülkadir adalet ahsen akif alaattin alime arife asım atilla avni aynur ayşenur azize bedriye behiye bilgehan birsen
+celalettin cennet ceren cumali dürdane ecrin enver faik fehmi fevzi firdevs habibe hamide hatun hikmet hilal işıl
+lütfiye medine melahat memduh meryem muammer naciye nazmi nefise nezihe nuriye nursel pakize raziye recai refik sakine
+servet seyit sıddık şadiye türkan ülkü yeter zekiye ziya zübeyir
+# Ek 2 (2026-12, kör ölçümden sonra: güncel çocuk adları ve sık adlar; sıradan kelime/yön/ay olanlar alınmadı)
+defne lina mira alya öykü azra miray poyraz aras yağız eymen miraç göktuğ efe mert berat hamza hiranur zümra beren nisa
+ilayda melisa sude sena rümeysa tuana ceylin buse şevval yaren hira ikra nisanur ebrar rıdvan şenol taylan teoman vahap
+bünyamin cihangir fırat halis irfan koray mahir metehan nevzat orçun rauf sabahattin seyfettin tevfik

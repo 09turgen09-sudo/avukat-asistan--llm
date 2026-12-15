@@ -9,12 +9,16 @@ object Prompts {
         "Metinde [KISI_1], [ADRES_2], [DOSYA_NO_1] gibi köşeli parantezli etiketler var. Bunlar gizlenmiş kişisel verilerdir. " +
             "Etiketleri AYNEN, köşeli parantezleriyle birlikte kullan; değiştirme, tahmin etme, yeni etiket uydurma."
 
+    private const val TARIH_KURALI =
+        "Tarih, tutar ve sayıları belgedeki gibi AYNEN yaz. [Yıl], [Tarih] gibi köşeli parantezli boşluk AÇMA; bilmiyorsan o bilgiyi yazma."
+
     private const val DOGRUDAN = "Giriş cümlesi yazma (\"Elbette\" vb. yok); doğrudan özetle başla."
 
     fun summary(maskedText: String, style: SummaryStyle): String = """
 Sen deneyimli bir Türk avukatının yardımcısısın. Aşağıdaki hukuki belgeyi Türkçe özetle.
 $DOGRUDAN
 $ETIKET_KURALI
+$TARIH_KURALI
 ${styleRules(style)}
 Belgede olmayan bilgi ekleme. Emin olmadığın yerde "belgede belirtilmemiş" yaz.
 
@@ -27,6 +31,7 @@ $maskedText
     fun partialSummary(maskedChunk: String, part: Int, total: Int): String = """
 Sen deneyimli bir Türk avukatının yardımcısısın. Aşağıda uzun bir hukuki belgenin ${if (total > 0) "$total bölümünden $part. bölümü" else "bölüm özetleri"} var.
 $ETIKET_KURALI
+$TARIH_KURALI
 Bu bölümdeki önemli bilgileri kısa maddeler hâlinde yaz: taraflar, olaylar ve tarihleri, talepler, deliller, tutarlar, süreler, mahkeme/dosya bilgisi.
 Yorum yapma, belgede olmayan bilgi ekleme.
 
@@ -40,6 +45,7 @@ $maskedChunk
 Sen deneyimli bir Türk avukatının yardımcısısın. Aşağıda bir hukuki belgenin bölüm bölüm çıkarılmış notları var. Bunları tek ve tutarlı bir özette birleştir.
 $DOGRUDAN
 $ETIKET_KURALI
+$TARIH_KURALI
 ${styleRules(style)}
 Tekrarları çıkar. Notlarda olmayan bilgi ekleme.
 

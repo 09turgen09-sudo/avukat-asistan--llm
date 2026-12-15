@@ -184,9 +184,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val summary = Summarizer(m).summarize(s.maskedText, style) { p ->
             setBusy(Busy(p.label, p.step, p.total, s.vault.unmask(p.partial), cancellable = true))
         }
-        val unknown = PlaceholderCheck.unknown(summary, s.vault)
+        val unknown = PlaceholderCheck.problems(summary, s.vault)
         setSession(s.copy(summaryMasked = summary), null)
-        if (unknown.isNotEmpty()) msg("Dikkat: özette kasada olmayan etiketler var (${unknown.joinToString()}). Bu yerleri belgeyle karşılaştırın.")
+        if (unknown.isNotEmpty()) msg("Dikkat: özette belgede karşılığı olmayan etiket ya da boşluklar var (${unknown.joinToString()}). Bu yerleri belgeyle karşılaştırın.")
     }
 
     private fun mask(text: String, extraNames: String, vault: MaskingVault): MaskResult {
@@ -272,6 +272,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selfTest() = launchTask("Öz test", cancellable = true) {
         val report = SelfTest(getApplication()).run({ ensureModel() }) { s -> setBusy(Busy("Öz test: $s", cancellable = true)) }
+        _state.update { it.copy(selfTestReport = report) }
+    }
+
+    /** Uydurma test belgeleriyle belge testi (bkz. [CorpusTest]). */
+    fun corpusTest(withModel: Boolean) = launchTask("Belge testi", cancellable = true) {
+        val report = CorpusTest(getApplication()).run({ ensureModel() }, withModel) { s -> setBusy(Busy("Belge testi: $s", cancellable = true)) }
         _state.update { it.copy(selfTestReport = report) }
     }
 

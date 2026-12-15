@@ -32,6 +32,7 @@ class MaskingEngine(private val config: MaskingConfig = MaskingConfig()) {
     private val detectors: List<Detector> = buildList {
         if (config.knownEntities.isNotEmpty()) add(KnownEntityDetector(config.knownEntities))
         add(EmailDetector())
+        add(SocialHandleDetector())
         add(IbanDetector())
         add(CreditCardDetector())
         add(TcknDetector())
@@ -45,6 +46,7 @@ class MaskingEngine(private val config: MaskingConfig = MaskingConfig()) {
         if (config.maskCompanies) add(CompanyDetector())
         add(NameDetector())
         if (config.maskLongNumbers) add(LongNumberDetector())
+        add(AlnumIdDetector())
         addAll(config.extraDetectors)
     }
 
@@ -54,7 +56,26 @@ class MaskingEngine(private val config: MaskingConfig = MaskingConfig()) {
         val all = detectors.flatMap { it.detect(text) }
             .filter { it.end > it.start }
             .flatMap { d -> subtract(d, masked, text) } // var olan yer tutucuları tekrar maskeleme
-        return resolve(all, text)
+        return mergeAdjacentNames(resolve(all, text), text)
+    }
+
+    /**
+     * Aralarında yalnızca boşluk olan ardışık kişi adı parçalarını tek ad yapar:
+     * "Zeliha" + "KARAKOÇ" → "Zeliha KARAKOÇ" (iki ayrı etiket modeli iki ayrı kişi sanmaya iter).
+     */
+    private fun mergeAdjacentNames(dets: List<Detection>, text: String): List<Detection> {
+        val out = mutableListOf<Detection>()
+        for (d in dets) {
+            val prev = out.lastOrNull()
+            if (prev != null && prev.type == EntityType.KISI && d.type == EntityType.KISI &&
+                d.start > prev.end && text.substring(prev.end, d.start).let { g -> g.length <= 2 && g.all { it == ' ' || it == '\t' } }
+            ) {
+                out[out.lastIndex] = prev.copy(end = d.end, text = text.substring(prev.start, d.end), detector = prev.detector + "+" + d.detector)
+            } else {
+                out += d
+            }
+        }
+        return out
     }
 
     /**

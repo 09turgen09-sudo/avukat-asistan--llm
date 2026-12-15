@@ -72,7 +72,7 @@ class SelfTest(private val context: Context) {
         }
         val genSec = (System.nanoTime() - firstTokenAt) / 1e9
         line("  İlk kelimeye kadar (okuma): %.1f sn; yazma hızı ≈ %.1f token/sn (karakter/3,5 tahmini)".format((firstTokenAt - t0) / 1e9, chars / 3.5 / genSec))
-        line("  Uydurma etiket: ${PlaceholderCheck.unknown(summary, masked.vault).ifEmpty { listOf("yok ✓") }.joinToString()}")
+        line("  Uydurma etiket/boşluk: ${PlaceholderCheck.problems(summary, masked.vault).ifEmpty { listOf("yok ✓") }.joinToString()}")
         line("  Özetin modelin gördüğü (maskeli) hâli:")
         summary.lines().forEach { line("    $it") }
 

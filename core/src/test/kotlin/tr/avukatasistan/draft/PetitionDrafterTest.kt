@@ -55,7 +55,32 @@ class PetitionDrafterTest {
 
     @Test fun warnsOnInventedTagsAndArticles() {
         val d = PetitionDrafter(LocalLlm { "AÇIKLAMALAR:\n1. [KISI_9] TBK m. 315 uyarınca temerrüde düştü.\nSONUÇ VE İSTEM:\nKabulü." }).draft(input)
-        assertEquals(2, d.warnings.size, d.warnings.toString())
+        assertTrue(d.warnings.any { "kasada olmayan" in it }, d.warnings.toString())
+        assertTrue(d.warnings.any { "kanun maddesi" in it }, d.warnings.toString())
+        assertTrue(d.warnings.any { "Davalı tarafın adı" in it }, "Davalı adı geçmiyor uyarısı bekleniyor: ${d.warnings}")
+    }
+
+    @Test fun promptNamesBothPartiesEvenIfNarrativeDoesNot() {
+        var prompt = ""
+        PetitionDrafter(LocalLlm { p -> prompt = p; "AÇIKLAMALAR:\n1. Bir.\nSONUÇ VE İSTEM:\nKabulü." })
+            .draft(input.copy(olaylar = "Kiracı 2024 Mart'tan beri ödemiyor."))
+        assertTrue(Regex("İlk paragrafta tarafları etiketleriyle an: davacı \\[KISI_\\d+], davalı \\[KISI_\\d+]").containsMatchIn(prompt), prompt)
+    }
+
+    @Test fun repeatedParagraphsAndSentencesAreRemoved() {
+        val raw = """AÇIKLAMALAR:
+1. Müvekkil [KISI_1], davalı [KISI_2] ile 01.01.2023 tarihli kira sözleşmesi yapmıştır.
+2. Davalı 2024 Mart ayından beri kira bedelini ödememektedir. Davalı 2024 Mart ayından beri kira bedelini ödememektedir.
+3. Müvekkil [KISI_1], davalı [KISI_2] ile 01.01.2023 tarihli kira sözleşmesini yapmıştır.
+4. Toplam alacak 50.000 TL'dir.
+SONUÇ VE İSTEM:
+Davanın kabulüne karar verilmesini talep ederiz."""
+        val d = PetitionDrafter(LocalLlm { raw }).draft(input)
+        val body = d.text.substringAfter("AÇIKLAMALAR :").substringBefore("HUKUKİ NEDENLER")
+        assertEquals(1, Regex("kira sözleşmesi").findAll(body).count(), body)
+        assertEquals(1, Regex("ödememektedir").findAll(body).count(), body)
+        assertTrue(body.contains("3. Toplam alacak 50.000 TL'dir."), "Yeniden numaralanmalı:\n$body")
+        assertTrue(d.warnings.any { "tekrar" in it }, d.warnings.toString())
     }
 }
 
@@ -68,5 +93,16 @@ class PetitionDrafterWarningsTest {
         assertTrue(d.warnings.any { it.contains("yarıda") }, d.warnings.toString())
         assertTrue(prompt.contains("yapı ruhsatı"), "Şirket adının parçası sıradan kelimeyi maskelememeli")
         assertFalse(prompt.contains("Deniz Yapı"))
+    }
+
+    @Test fun unnumberedClosingIsNotRenumbered() {
+        val out = Repetition.dedupe("Yukarıda arz ve izah edilen nedenlerle;\n1. Tapunun iptaline,\n2. Yargılama giderlerinin davalıya yükletilmesine karar verilmesini talep ederiz.")
+        assertTrue(out.startsWith("Yukarıda arz ve izah edilen nedenlerle;\n1. Tapunun iptaline,"), out)
+    }
+
+    @Test fun inventedBlanksAreReported() {
+        val v = tr.avukatasistan.mask.MaskingEngine().mask("Davacı Ahmet Yılmaz").vault
+        val p = tr.avukatasistan.workflow.PlaceholderCheck.problems("[KISI_1] 12.1. [Yıl] tarihinde vefat etti. [KISI_7] geldi.", v)
+        assertEquals(listOf("[KISI_7]", "[Yıl]"), p)
     }
 }
