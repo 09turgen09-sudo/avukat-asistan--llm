@@ -57,6 +57,11 @@ class PetitionDrafter(
         tr.avukatasistan.workflow.PlaceholderCheck.unknown(raw, vault).takeIf { it.isNotEmpty() }?.let {
             warnings += "Model kasada olmayan etiketler yazdı (${it.joinToString()}); bu yerleri elle düzeltin."
         }
+        val blanks = Regex("\\[([^\\]]{2,60})]").findAll(raw).map { it.value }.filterNot { MaskingVault.PLACEHOLDER.matches(it) }.distinct().toList()
+        if (blanks.isNotEmpty()) warnings += "Taslakta doldurulması gereken boşluklar var: ${blanks.take(5).joinToString()}"
+        if (raw.trimEnd().let { it.isNotEmpty() && it.last() !in ".!?)\"" }) {
+            warnings += "Taslak yarıda kesilmiş olabilir (uzunluk sınırı); sonunu kontrol edin."
+        }
         if (Regex("(?i)\\bm(adde)?\\.?\\s*\\d+").containsMatchIn(aciklamalar + sonuc)) {
             warnings += "Taslakta kanun maddesi atfı var; madde numaralarını mutlaka kontrol edin."
         }
@@ -82,6 +87,8 @@ Köşeli parantezli etiketler ([KISI_1] gibi) gizlenmiş kişisel verilerdir. On
 ${input.template.yonlendirme}
 Resmî ve sade dilekçe dili kullan. Anlatımda olmayan olgu, tarih, tutar ya da karar numarası UYDURMA.
 Kanun maddesi yazacaksan yalnızca emin olduğunu yaz.
+Anlatımda verilmeyen bilgi için köşeli parantezli boşluk ([Tarih] gibi) AÇMA; o bilgiyi hiç yazma.
+En fazla 6 paragraf yaz, kısa tut. Giriş cümlesi ya da açıklama ekleme, doğrudan "AÇIKLAMALAR:" ile başla.
 
 Sadece iki bölüm yaz ve başlıkları aynen kullan:
 AÇIKLAMALAR:

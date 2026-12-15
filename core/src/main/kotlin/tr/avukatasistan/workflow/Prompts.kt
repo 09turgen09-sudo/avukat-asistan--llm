@@ -9,8 +9,11 @@ object Prompts {
         "Metinde [KISI_1], [ADRES_2], [DOSYA_NO_1] gibi köşeli parantezli etiketler var. Bunlar gizlenmiş kişisel verilerdir. " +
             "Etiketleri AYNEN, köşeli parantezleriyle birlikte kullan; değiştirme, tahmin etme, yeni etiket uydurma."
 
+    private const val DOGRUDAN = "Giriş cümlesi yazma (\"Elbette\" vb. yok); doğrudan özetle başla."
+
     fun summary(maskedText: String, style: SummaryStyle): String = """
 Sen deneyimli bir Türk avukatının yardımcısısın. Aşağıdaki hukuki belgeyi Türkçe özetle.
+$DOGRUDAN
 $ETIKET_KURALI
 ${styleRules(style)}
 Belgede olmayan bilgi ekleme. Emin olmadığın yerde "belgede belirtilmemiş" yaz.
@@ -35,6 +38,7 @@ $maskedChunk
 
     fun mergeSummaries(partials: String, style: SummaryStyle): String = """
 Sen deneyimli bir Türk avukatının yardımcısısın. Aşağıda bir hukuki belgenin bölüm bölüm çıkarılmış notları var. Bunları tek ve tutarlı bir özette birleştir.
+$DOGRUDAN
 $ETIKET_KURALI
 ${styleRules(style)}
 Tekrarları çıkar. Notlarda olmayan bilgi ekleme.

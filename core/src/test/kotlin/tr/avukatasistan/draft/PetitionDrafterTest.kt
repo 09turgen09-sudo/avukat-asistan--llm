@@ -52,3 +52,15 @@ class PetitionDrafterTest {
         assertEquals(2, d.warnings.size, d.warnings.toString())
     }
 }
+
+class PetitionDrafterWarningsTest {
+    @Test fun blanksAndTruncationAreReported() {
+        val input = PetitionInput(PetitionTemplates.byId("dava"), "X Mahkemesi", bizim = listOf(Party("Ali Veli")), karsi = listOf(Party("Deniz Yapı Ltd. Şti.")), konu = "k", olaylar = "Ali Veli yapı ruhsatı aldı, Deniz Yapı Ltd. Şti. ödemedi.")
+        var prompt = ""
+        val d = PetitionDrafter(LocalLlm { p -> prompt = p; "AÇIKLAMALAR:\n1. [Kira Miktarı] ödenmedi.\nSONUÇ VE İSTEM:\nYargılama giderlerinin davalı" }).draft(input)
+        assertTrue(d.warnings.any { it.contains("[Kira Miktarı]") }, d.warnings.toString())
+        assertTrue(d.warnings.any { it.contains("yarıda") }, d.warnings.toString())
+        assertTrue(prompt.contains("yapı ruhsatı"), "Şirket adının parçası sıradan kelimeyi maskelememeli")
+        assertFalse(prompt.contains("Deniz Yapı"))
+    }
+}

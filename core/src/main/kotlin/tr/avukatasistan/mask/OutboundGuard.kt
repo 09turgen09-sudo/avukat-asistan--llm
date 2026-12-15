@@ -23,7 +23,7 @@ class OutboundGuard(private val engine: MaskingEngine = MaskingEngine()) {
                 val needle = squash(orig)
                 if (needle.length >= 3 && containsWord(hay, needle)) {
                     leaks += Leak("kasadaki değer metinde", mask(orig))
-                } else if (ph.startsWith("[KISI_")) {
+                } else if (ph.startsWith("[KISI_") && !KnownEntityDetector.looksLikeCompany(orig)) {
                     // Ad ya da soyad tek başına da sızıntıdır ("Topraklı kira tespiti").
                     KnownEntityDetector.personTokens(orig).map(::squash).firstOrNull { it.length >= 3 && containsWord(hay, it) }
                         ?.let { leaks += Leak("kasadaki kişi adının bir parçası metinde", mask(it)) }

@@ -252,7 +252,7 @@ class KnownEntityDetector(private val entries: Map<String, EntityType>) : Detect
     private val expanded: Map<String, EntityType> = LinkedHashMap<String, EntityType>().also { m ->
         entries.filterKeys { it.isNotBlank() }.forEach { (value, type) ->
             m[value] = type
-            if (type == EntityType.KISI) personTokens(value).forEach { t -> m.putIfAbsent(t, type) }
+            if (type == EntityType.KISI && !looksLikeCompany(value)) personTokens(value).forEach { t -> m.putIfAbsent(t, type) }
         }
     }
 
@@ -267,6 +267,9 @@ class KnownEntityDetector(private val entries: Map<String, EntityType>) : Detect
 
     companion object {
         private val TITLES = setOf("av", "avukat", "dr", "prof", "doç", "sayın", "bay", "bayan", "hanım", "bey")
+
+        // Şirket unvanının parçaları ("Yapı", "İnşaat") sıradan kelimelerdir; tek başına maskelenmez.
+        fun looksLikeCompany(name: String) = Regex("(?iu)\\b(a\\.?ş\\.?|ltd|şti|limited|anonim|holding|kooperatif|vakf|derneği)").containsMatchIn(name)
 
         /** Bir kişi adının tek başına aranacak parçaları (3+ harf, unvan değil). */
         fun personTokens(name: String): List<String> {

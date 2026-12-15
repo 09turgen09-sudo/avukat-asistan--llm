@@ -93,7 +93,7 @@ class SelfTest(private val context: Context) {
                     draftPrompt = prompt
                     return llm.generate(prompt, maxOutputTokens, onPartial)
                 }
-            }, maxOutputTokens = 600).draft(input, masked.vault) { status("Dilekçe yazılıyor… ${it.length} karakter") }
+            }, maxOutputTokens = 900).draft(input, masked.vault) { status("Dilekçe yazılıyor… ${it.length} karakter") }
         }
         val promptLeaks = listOf("Gülizar", "Topraklı", "12345678950", "Karabulut").filter { draftPrompt.contains(it, ignoreCase = true) }
         line("  Modele giden istemde açık veri: ${if (promptLeaks.isEmpty()) "YOK ✓" else promptLeaks.joinToString()}")
