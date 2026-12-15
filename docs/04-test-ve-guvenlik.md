@@ -86,6 +86,11 @@ Bulunan ve düzeltilen: özette model bir tarihi "12.1. [Yıl]" diye boşluklu y
 [Yıl] gibi boşluk açma" kuralı eklendi; uygulama artık bu tür boşlukları da uyarı olarak gösteriyor. Ayrıca SONUÇ
 bölümünde "Yukarıda arz ve izah edilen nedenlerle;" satırına yanlışlıkla numara verilmesi düzeltildi.
 
+İkinci çalıştırma (commit 549db11, 7 belge): **208 değer, 0 kaçak, 0 gereksiz maske; ağ trafiği 0 bayt**; özette boşluk yok,
+SONUÇ bölümü düzgün; çökme yok, en yüksek bellek ~2,2 GB. Ancak model adımları yavaşladı (uzun özet 692 sn, dilekçe 245 sn):
+test sırasında ekran kararıyordu ve Android arka plandaki uygulamayı yavaşlatıyor. Bu yüzden uygulama artık uzun bir iş
+sürerken ekranı açık tutuyor.
+
 ## Açık kalanlar
 - UDF: gerçek bir UYAP dosyasıyla denenmedi (kullanıcı örnek verince).
 - Sözlükte olmayan, ipucu kelimesiz tek başına adlar (yukarıda).
