@@ -5,9 +5,20 @@ import tr.avukatasistan.mask.EntityType
 import tr.avukatasistan.mask.MaskResult
 import tr.avukatasistan.mask.MaskingVault
 
-/** Cihazdaki modele erişim (Adım 3'te LiteRT-LM ile uygulanacak). Uygulama ağ kullanmamalıdır. */
+/**
+ * Cihazdaki modele erişim. Android'de LiteRT-LM ile uygulanır (app/LiteRtLlm). Ağ kullanmaz.
+ * Her çağrı bağımsızdır (önceki istemler hatırlanmaz).
+ */
 fun interface LocalLlm {
     fun generate(prompt: String): String
+
+    /**
+     * Akışlı üretim: [onPartial] her yeni parçada o ana kadarki TAM metinle çağrılır.
+     * [maxOutputTokens] verilirse cevap bu kadar token ile sınırlanır.
+     * Varsayılan uygulama akış desteklemeyen modeller içindir.
+     */
+    fun generate(prompt: String, maxOutputTokens: Int?, onPartial: (String) -> Unit): String =
+        generate(prompt).also(onPartial)
 }
 
 /**

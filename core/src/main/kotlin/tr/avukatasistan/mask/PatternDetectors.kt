@@ -248,13 +248,35 @@ class CompanyDetector : Detector {
 
 /** Kullanıcının elle eklediği isimler/değerler (ör. dosyadaki müvekkil adı). Büyük/küçük harf duyarsız. */
 class KnownEntityDetector(private val entries: Map<String, EntityType>) : Detector {
-    private val patterns = entries.filterKeys { it.isNotBlank() }.map { (value, type) ->
+    // Kişi adlarında her parça ayrıca aranır: "Fadimana Yücetepe" girilince tek başına "Yücetepe'ye" de maskelenir.
+    private val expanded: Map<String, EntityType> = LinkedHashMap<String, EntityType>().also { m ->
+        entries.filterKeys { it.isNotBlank() }.forEach { (value, type) ->
+            m[value] = type
+            if (type == EntityType.KISI && !looksLikeCompany(value)) personTokens(value).forEach { t -> m.putIfAbsent(t, type) }
+        }
+    }
+
+    private val patterns = expanded.map { (value, type) ->
         val parts = value.trim().split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) }
         Regex("(?iu)(?<![\\p{L}\\d])$parts(?![\\p{L}\\d])") to type
     }
 
     override fun detect(text: String): List<Detection> = patterns.flatMap { (re, type) ->
         re.detections(text, type, "bilinen", Priority.KNOWN)
+    }
+
+    companion object {
+        private val TITLES = setOf("av", "avukat", "dr", "prof", "doç", "sayın", "bay", "bayan", "hanım", "bey")
+
+        // Şirket unvanının parçaları ("Yapı", "İnşaat") sıradan kelimelerdir; tek başına maskelenmez.
+        fun looksLikeCompany(name: String) = Regex("(?iu)\\b(a\\.?ş\\.?|ltd|şti|limited|anonim|holding|kooperatif|vakf|derneği)").containsMatchIn(name)
+
+        /** Bir kişi adının tek başına aranacak parçaları (3+ harf, unvan değil). */
+        fun personTokens(name: String): List<String> {
+            val toks = name.trim().split(Regex("[\\s.]+")).filter { it.isNotBlank() }
+            if (toks.size < 2) return emptyList()
+            return toks.filter { it.length >= 3 && Turkish.lower(it) !in TITLES && it.all { c -> c.isLetter() || c == '-' } }
+        }
     }
 }
 

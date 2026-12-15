@@ -26,7 +26,9 @@ class MaskingEngineTest {
         val original = TestData.sampleText
         val r = engine.mask(original)
         // Aynı kişinin farklı yazılışları (TOPRAKLI/Topraklı) tek yer tutucu alır; geri açınca ilk yazılış kullanılır.
-        assertEquals(Turkish.lower(original), Turkish.lower(r.vault.unmask(r.maskedText)))
+        // Tek başına geçen soyadı tam adın yer tutucusunu alır, geri açınca tam ad yazılır.
+        val expected = original.replace("TOPRAKLI'nın", "Gülizar TOPRAKLI'nın")
+        assertEquals(Turkish.lower(expected), Turkish.lower(r.vault.unmask(r.maskedText)))
     }
 
     @Test fun samePersonSamePlaceholder() {
@@ -80,5 +82,18 @@ class MaskingEngineTest {
         val r = engine.mask("Davacı Ayşe Kaya")
         r.vault.clear()
         assertEquals(0, r.vault.size)
+    }
+}
+
+class SurnameAliasTest {
+    @Test fun surnameAloneGetsSamePlaceholderAsFullName() {
+        val r = MaskingEngine().mask("Davacı Gülizar TOPRAKLI dava açmıştır. TOPRAKLI'nın zararı belgelidir.")
+        kotlin.test.assertEquals(1, Regex("\\[KISI_\\d+]").findAll(r.maskedText).map { it.value }.toSet().size, r.maskedText)
+        kotlin.test.assertTrue(r.vault.unmask(r.maskedText).contains("Gülizar TOPRAKLI'nın"))
+    }
+
+    @Test fun sharedSurnameStaysSeparate() {
+        val r = MaskingEngine().mask("Davacı Ali YILMAZ ve davalı Ayşe YILMAZ. YILMAZ'ın beyanı alındı.")
+        kotlin.test.assertEquals(3, Regex("\\[KISI_\\d+]").findAll(r.maskedText).map { it.value }.toSet().size, r.maskedText)
     }
 }

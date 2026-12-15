@@ -63,15 +63,38 @@ class MaskingEngine(private val config: MaskingConfig = MaskingConfig()) {
      */
     fun mask(text: String, vault: MaskingVault = MaskingVault()): MaskResult {
         val dets = detect(text)
+        val alias = surnameAliases(dets, vault)
         val sb = StringBuilder(text.length)
         var pos = 0
         for (d in dets) {
             sb.append(text, pos, d.start)
-            sb.append(vault.placeholderFor(d.type, d.text))
+            val full = if (d.type == EntityType.KISI) alias[Turkish.key(d.text)] else null
+            sb.append(vault.placeholderFor(d.type, full ?: d.text))
             pos = d.end
         }
         sb.append(text, pos, text.length)
         return MaskResult(sb.toString(), dets, vault)
+    }
+
+    /**
+     * Tek kelimelik ad/soyad (ör. "TOPRAKLI'nın") aynı belgede ya da kasada geçen TEK bir tam adın parçasıysa
+     * o kişinin yer tutucusunu alır. Böylece model "[KISI_1]" ile "[KISI_4]"ü iki ayrı kişi sanmaz.
+     * Aynı soyadlı birden fazla kişi varsa belirsizdir; ayrı yer tutucu verilir.
+     */
+    private fun surnameAliases(dets: List<Detection>, vault: MaskingVault): Map<String, String> {
+        val fullNames = LinkedHashSet<String>()
+        dets.filter { it.type == EntityType.KISI }.map { it.text.trim() }.filter { it.contains(' ') }.forEach { fullNames += it }
+        vault.entries().filterKeys { it.startsWith("[KISI_") }.values.filter { it.trim().contains(' ') }.forEach { fullNames += it.trim() }
+        val byToken = HashMap<String, MutableSet<String>>()
+        for (n in fullNames) {
+            if (KnownEntityDetector.looksLikeCompany(n)) continue
+            val owner = Turkish.key(n)
+            for (t in n.split(Regex("[\\s.]+")).filter { it.length >= 3 }) {
+                byToken.getOrPut(Turkish.key(t)) { HashSet() }.add(owner)
+            }
+        }
+        val canonical = fullNames.associateBy { Turkish.key(it) }
+        return byToken.filterValues { it.size == 1 }.mapValues { canonical.getValue(it.value.first()) }
     }
 
     private fun resolve(cands: List<Detection>, text: String): List<Detection> {
