@@ -22,6 +22,7 @@ import tr.avukatasistan.handoff.DevirGirdisi
 import tr.avukatasistan.handoff.DevirNotu
 import tr.avukatasistan.handoff.DevirNotuYazici
 import tr.avukatasistan.handoff.HukukiUrun
+import tr.avukatasistan.handoff.OnTarama
 import tr.avukatasistan.handoff.Sifat
 import tr.avukatasistan.llm.SecondaryCheck
 import tr.avukatasistan.mask.EntityType
@@ -228,6 +229,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sifat: Sifat? = null,
         karsiTaraf: List<String> = emptyList(),
         avukatNotu: String = "",
+        /** Sunucu ayarlıysa önerilen karar_ara sorgularını Kendi Yargı'da çalıştırıp künyeleri nota ekle. */
+        onTarama: Boolean = true,
     ) = launchTask("Claude devir notu hazırlanıyor", cancellable = true) {
         val s = _state.value.session
         val m = ensureModel()
@@ -236,7 +239,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val not = DevirNotuYazici.yaz(
             s.maskedText, govde, DevirGirdisi(urun, muvekkil, sifat, karsiTaraf, avukatNotu), s.vault, _state.value.maskCounts,
-        )
+        ).let { n ->
+            val sunucuVar = store.getString(SERVER)?.substringBefore('\n').orEmpty().isNotBlank()
+            if (!onTarama || !sunucuVar || !n.gonderilebilir) return@let n
+            val sorgular = OnTarama.sorgular(n.metin)
+            if (sorgular.isEmpty()) return@let n
+            setBusy(Busy("Kendi Yargı'da ön tarama (${minOf(4, sorgular.size)} sorgu)", cancellable = true))
+            val c = client()
+            OnTarama.ekle(n, OnTarama.calistir(sorgular) { q -> c.kararAra(q, vault = s.vault) }, s.vault)
+        }
         _state.update { it.copy(devir = not) }
         setSession(_state.value.session.copy(devirNotu = if (not.gonderilebilir) not.metin else ""), null)
         when {
