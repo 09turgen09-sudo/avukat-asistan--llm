@@ -140,4 +140,16 @@ disiplin cezası, savunma hakkı, kınama, [KISI_1]
         }
         println(sb)
     }
+
+    @Test fun subtypeShowsMainProduct() {
+        val bosanma = object : HukukiUrun {
+            override val ad = "Boşanma davası"
+            override val kol = YargiKolu.HUKUK
+            override val skill = Urun.HUKUK_DAVA.skill
+            override val anaUrun = Urun.HUKUK_DAVA
+        }
+        val r = MaskingEngine().mask(ornekIdari)
+        val t = DevirNotuYazici.yaz(r.maskedText, modelCiktisi, DevirGirdisi(bosanma), r.vault).metin
+        assertTrue(t.contains("İSTENEN ÜRÜN: Boşanma davası → Dava dilekçesi (Hukuk (özel hukuk) yargısı) · beceri: hukuk-yargilamasi-dilekceleri"), t)
+    }
 }

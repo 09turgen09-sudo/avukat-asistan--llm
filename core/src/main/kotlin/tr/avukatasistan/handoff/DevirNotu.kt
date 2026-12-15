@@ -46,7 +46,8 @@ object DevirNotuYazici {
         sb.appendLine(BASLIK)
         sb.appendLine("CLAUDE İÇİN: Bu not avukatın telefonunda KVKK maskelemesinden geçti. [KISI_1] gibi etiketleri aynen kullan; gerçek değeri tahmin etme ya da sorma (avukat cevabını telefonda geri açacak). \"${girdi.urun.skill}\" becerisini uygula; araştırmayı Kendi Yargı araçlarıyla yap.")
         sb.appendLine()
-        sb.appendLine("İSTENEN ÜRÜN: ${girdi.urun.ad} (${girdi.urun.kol.ad}) · beceri: ${girdi.urun.skill}")
+        val ana = girdi.urun.anaUrun?.takeIf { it.ad != girdi.urun.ad }
+        sb.appendLine("İSTENEN ÜRÜN: ${girdi.urun.ad}${ana?.let { " → ${it.ad}" }.orEmpty()} (${girdi.urun.kol.ad}) · beceri: ${girdi.urun.skill}")
         girdi.muvekkil?.let { sb.appendLine("TEMSİL EDİLEN: $it${girdi.sifat?.let { s -> " (${s.ad})" }.orEmpty()}") }
         if (girdi.karsiTaraf.isNotEmpty()) sb.appendLine("KARŞI TARAF: ${girdi.karsiTaraf.joinToString(", ")}")
         sb.appendLine("YARGI KOLU: ${(bilgi.yargiKolu ?: girdi.urun.kol.takeIf { it != YargiKolu.GENEL })?.ad ?: "belgeden çıkarılamadı"}")
