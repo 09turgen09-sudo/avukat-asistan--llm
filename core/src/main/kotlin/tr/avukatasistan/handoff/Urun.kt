@@ -17,6 +17,11 @@ interface HukukiUrun {
     val kol: YargiKolu
     /** Claude'da yüklenecek beceri (skill) adı. */
     val skill: String
+    /**
+     * Bu ürünün bağlı olduğu ana ürün (skill tablosundaki satır). Alt tür şablonlar ("Boşanma davası")
+     * burada ana ürünü ("Dava dilekçesi") döndürmelidir; devir notu ikisini birlikte yazar.
+     */
+    val anaUrun: Urun? get() = this as? Urun
 }
 
 /**
