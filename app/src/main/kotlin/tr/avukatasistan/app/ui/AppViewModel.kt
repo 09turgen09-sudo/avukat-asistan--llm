@@ -34,12 +34,16 @@ import tr.avukatasistan.net.AramaSonucu
 import tr.avukatasistan.net.BlockedQueryException
 import tr.avukatasistan.net.KendiYargiClient
 import tr.avukatasistan.net.ServerConfig
+import tr.avukatasistan.workflow.ChatPrompt
 import tr.avukatasistan.workflow.PlaceholderCheck
 import tr.avukatasistan.workflow.Summarizer
 import tr.avukatasistan.workflow.SummaryStyle
 import java.util.concurrent.CancellationException
 
-enum class Screen { HOME, DOCUMENT, DRAFT, CASELAW, SETTINGS }
+enum class Screen { HOME, DOCUMENT, SUMMARY, CHAT, DRAFT, CASELAW, SETTINGS }
+
+/** Sohbet mesajı. Metin MASKELİ saklanır; ekranda kasa ile açılır. */
+data class ChatMsg(val fromUser: Boolean, val masked: String)
 
 enum class ModelState { NONE, NOT_LOADED, LOADING, READY, ERROR }
 
@@ -61,6 +65,12 @@ data class UiState(
     val search: AramaSonucu? = null,
     val decisionText: String? = null,
     val selfTestReport: String? = null,
+    /** Telefondaki modelle sohbet (yalnızca bellekte; uygulama kapanınca silinir). */
+    val chat: List<ChatMsg> = emptyList(),
+    /** Sohbette yazılmakta olan cevap (gerçek değerlerle). */
+    val chatStreaming: String? = null,
+    /** "Yeni belge → Claude ile" seçildiğinde özet ekranında önceden seçilecek şablon. */
+    val handoffTemplateId: String? = null,
     /** Son hazırlanan Claude devir notu ve kontrol sonuçları (metin [Session.devirNotu]'nda da saklanır). */
     val devir: DevirNotu? = null,
 )
@@ -92,6 +102,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun go(screen: Screen) = _state.update { it.copy(screen = screen, message = null) }
+
+    /** Yeni belge ekranından "Claude ile hazırla": özet ekranına geçer ve ürünü önceden seçer. */
+    fun prepareForClaude(templateId: String) = _state.update { it.copy(handoffTemplateId = templateId, screen = Screen.SUMMARY, message = null) }
     fun dismissMessage() = _state.update { it.copy(message = null) }
     private fun msg(m: String) = _state.update { it.copy(message = m) }
 
@@ -256,13 +269,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearSession() {
         _state.value.session.vault.clear()
         store.delete(SESSION)
-        _state.update { it.copy(session = Session(), maskCounts = emptyMap(), draft = null, search = null, decisionText = null, devir = null) }
+        _state.update { it.copy(session = Session(), maskCounts = emptyMap(), draft = null, search = null, decisionText = null, devir = null, chat = emptyList()) }
         msg("Oturum silindi.")
     }
 
     // ---------- Dilekçe ----------
 
     fun draft(input: PetitionInput) = launchTask("Dilekçe taslağı yazılıyor", cancellable = true) {
+        _state.update { it.copy(draft = null) }
         val m = ensureModel()
         val vault = _state.value.session.vault
         setBusy(Busy("Dilekçe taslağı yazılıyor (1-3 dk)", cancellable = true))
@@ -275,6 +289,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateDraftText(text: String) = _state.update { it.copy(draft = it.draft?.copy(text = text)) }
+
+
+    // ---------- Sohbet (telefondaki model) ----------
+
+    /**
+     * Gemma'ya soru sorar. Soru modele gitmeden önce oturumun kasasıyla maskelenir; bağlam olarak açık belgenin
+     * maskeli özeti (yoksa maskeli metnin başı) verilir. Hiçbir şey ağa çıkmaz.
+     */
+    fun chatSend(text: String, useDocument: Boolean) {
+        if (text.isBlank()) return
+        launchTask("Gemma yazıyor", cancellable = true) {
+            val s = _state.value.session
+            val vault = s.vault
+            val maskedQ = mask(text.trim(), s.extraNames, vault).maskedText
+            val history = _state.value.chat
+            _state.update { it.copy(chat = it.chat + ChatMsg(true, maskedQ), chatStreaming = "") }
+            setBusy(Busy("Gemma yazıyor", cancellable = true))
+            try {
+                val m = ensureModel()
+                setBusy(Busy("Gemma yazıyor", cancellable = true))
+                val context = when {
+                    !useDocument || !s.hasDocument -> ""
+                    s.summaryMasked.isNotBlank() -> s.summaryMasked
+                    else -> s.maskedText
+                }
+                val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.map { it.fromUser to it.masked }, maskedQ)
+                val answer = m.generate(prompt, 700) { partial -> _state.update { it.copy(chatStreaming = vault.unmask(partial)) } }.trim()
+                _state.update { it.copy(chat = it.chat + ChatMsg(false, answer)) }
+                if (s.hasDocument) store.put(SESSION, _state.value.session.serialize())
+            } finally {
+                _state.update { it.copy(chatStreaming = null) }
+            }
+        }
+    }
+
+    fun chatClear() = _state.update { it.copy(chat = emptyList(), chatStreaming = null) }
+
+    /** Ekranda gösterilecek (gerçek değerli) metin. */
+    fun unmask(masked: String): String = _state.value.session.vault.unmask(masked)
+
+    /**
+     * Dışarıya (Claude'a) verilecek maskeli metni son kez denetler. Kişisel veri görürse null döner ve uyarır.
+     */
+    fun checkedForShare(masked: String): String? {
+        val leaks = OutboundGuard().check(masked, _state.value.session.vault)
+        if (leaks.isEmpty()) return masked
+        msg("Paylaşılmadı: metinde kişisel veri olabilir (" + leaks.take(3).joinToString { it.reason } + ").")
+        return null
+    }
 
     // ---------- İçtihat (kendi sunucu) ----------
 

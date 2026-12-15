@@ -92,7 +92,7 @@ class PetitionDrafter(
 Sen deneyimli bir Türk avukatısın. Aşağıdaki bilgilerle "${input.template.ad}" için taslak yaz.
 
 ${input.template.bizimRol}: $bizimEt
-${input.template.karsiRol}: ${karsiEt.ifBlank { "(belirtilmemiş)" }}
+${if (input.template.karsiRol.isNotBlank()) "${input.template.karsiRol}: ${karsiEt.ifBlank { "(belirtilmemiş)" }}" else ""}
 KONU: $konu
 OLAYLAR (avukatın anlatımı):
 $olaylar
@@ -101,7 +101,7 @@ KURALLAR:
 - Yalnızca yukarıdaki olayları kullan. Anlatımdaki tarih, tutar ve olguları AYNEN yaz.
 - Anlatımda olmayan tarih, tutar, adres ya da karar numarası yazma. Köşeli parantezli boşluk ([Tarih] gibi) AÇMA.
 - Köşeli parantezli etiketler ([KISI_1] gibi) gizlenmiş kişisel verilerdir; aynen kullan, yeni etiket uydurma.
-- İlk paragrafta tarafları etiketleriyle an: ${input.template.bizimRol.lowercase(TR)} $bizimEt${if (karsiEt.isNotBlank()) ", ${input.template.karsiRol.lowercase(TR)} $karsiEt" else ""}. Anlatımda geçmese de ${input.template.karsiRol.lowercase(TR)} tarafı adıyla yaz.
+${partiesRule(input.template, bizimEt, karsiEt)}
 - Her olguyu yalnızca BİR kez yaz; aynı paragrafı ya da cümleyi tekrarlama.
 - ${input.template.yonlendirme}
 - Resmî ve sade dilekçe dili kullan. En fazla 5 kısa paragraf. Kanun maddesi yazacaksan yalnızca emin olduğunu yaz.
@@ -113,6 +113,14 @@ AÇIKLAMALAR:
 SONUÇ VE İSTEM:
 ...
 """.trim()
+
+    private fun partiesRule(t: PetitionTemplate, bizimEt: String, karsiEt: String): String = when {
+        t.bicim != Bicim.DILEKCE -> "- Bu bir dilekçe değil, avukatın iç belgesidir: AÇIKLAMALAR bölümüne değerlendirmeyi, SONUÇ VE İSTEM bölümüne sonucu yaz."
+        t.karsiRol.isBlank() -> "- İlk paragrafta ${t.bizimRol.lowercase(TR)} tarafı etiketiyle an: $bizimEt."
+        else -> "- İlk paragrafta tarafları etiketleriyle an: ${t.bizimRol.lowercase(TR)} $bizimEt" +
+            (if (karsiEt.isNotBlank()) ", ${t.karsiRol.lowercase(TR)} $karsiEt" else "") +
+            ". Anlatımda geçmese de ${t.karsiRol.lowercase(TR)} tarafı adıyla yaz."
+    }
 
     /** Model çıktısını iki bölüme ayırır; başlık bulunamazsa tamamı açıklamalara konur. */
     fun parse(raw: String): Pair<String, String> {
@@ -132,24 +140,44 @@ SONUÇ VE İSTEM:
     /** Dilekçeyi gerçek değerlerle birleştirir (bu kısım modele gönderilmez). */
     fun assemble(input: PetitionInput, aciklamalar: String, sonuc: String): String {
         val t = input.template
+        if (t.bicim != Bicim.DILEKCE) return assembleNote(input, aciklamalar, sonuc)
         val sb = StringBuilder()
-        sb.append(input.mahkeme.trim().uppercase(TR)).append(" ").append(t.hitap).append("\n\n")
+        sb.append(listOf(input.mahkeme.trim().uppercase(TR), t.hitap).filter { it.isNotBlank() }.joinToString(" ")).append("\n\n")
         val rows = mutableListOf<Pair<String, String>>()
         if (input.dosyaNo.isNotBlank()) rows += "DOSYA NO" to input.dosyaNo.trim()
         input.bizim.forEach { rows += t.bizimRol to partyLine(it) }
         if (input.vekil.isNotBlank()) rows += "VEKİLİ" to input.vekil.trim().let { if (it.startsWith("Av.")) it else "Av. $it" }
-        input.karsi.forEach { rows += t.karsiRol to partyLine(it) }
+        if (t.karsiRol.isNotBlank()) input.karsi.forEach { rows += t.karsiRol to partyLine(it) }
         rows += "KONU" to input.konu.trim()
         val w = rows.maxOf { it.first.length }
         rows.forEach { (k, v) -> sb.append(k.padEnd(w)).append(" : ").append(v).append('\n') }
         sb.append("\nAÇIKLAMALAR :\n").append(aciklamalar.ifBlank { "1. " }).append("\n\n")
-        sb.append("HUKUKİ NEDENLER : ").append(t.hukukiNedenler).append("\n\n")
-        sb.append("HUKUKİ DELİLLER : ").append(t.deliller).append("\n\n")
+        if (t.hukukiNedenler.isNotBlank()) sb.append("HUKUKİ NEDENLER : ").append(t.hukukiNedenler).append("\n\n")
+        if (t.deliller.isNotBlank() && t.deliller != "—") sb.append("HUKUKİ DELİLLER : ").append(t.deliller).append("\n\n")
         sb.append("SONUÇ VE İSTEM : ").append(sonuc.ifBlank { "Yukarıda açıklanan nedenlerle talebimizin kabulüne karar verilmesini saygıyla arz ve talep ederiz." }).append("\n\n")
-        val imza = if (input.vekil.isNotBlank()) "${t.bizimRol.lowercase(TR).replaceFirstChar { it.titlecase(TR) }} Vekili\n" +
+        val rolAdi = t.bizimRol.substringBefore(" (").substringBefore(" /").lowercase(TR).replaceFirstChar { it.titlecase(TR) }
+        val imza = if (input.vekil.isNotBlank()) "$rolAdi Vekili\n" +
             input.vekil.trim().let { if (it.startsWith("Av.")) it else "Av. $it" }
         else input.bizim.joinToString("\n") { it.ad }
         sb.append("Tarih: ").append("../../....").append('\n').append(imza).append('\n')
+        return sb.toString()
+    }
+
+    /** Mütalaa / bilgi notu: taraf başlığı yok; başlık, konu, değerlendirme, sonuç. */
+    private fun assembleNote(input: PetitionInput, govde: String, sonuc: String): String {
+        val t = input.template
+        val baslik = when (t.bicim) {
+            Bicim.BILGI_NOTU -> "BİLGİ NOTU"
+            else -> t.ad.uppercase(TR)
+        }
+        val sb = StringBuilder(baslik).append("\n\n")
+        if (input.bizim.any { it.ad.isNotBlank() }) sb.append("İLGİLİ : ").append(input.bizim.joinToString(", ") { it.ad.trim() }).append('\n')
+        if (input.dosyaNo.isNotBlank()) sb.append("DOSYA : ").append(input.dosyaNo.trim()).append('\n')
+        sb.append("KONU : ").append(input.konu.trim()).append("\n\n")
+        sb.append(if (t.bicim == Bicim.BILGI_NOTU) "DURUM VE DEĞERLENDİRME :\n" else "DEĞERLENDİRME :\n").append(govde.ifBlank { "1. " }).append("\n\n")
+        sb.append(if (t.bicim == Bicim.BILGI_NOTU) "YAPILACAKLAR VE SONUÇ :\n" else "SONUÇ :\n").append(sonuc).append("\n\n")
+        sb.append("Tarih: ../../....\n")
+        if (input.vekil.isNotBlank()) sb.append(input.vekil.trim().let { if (it.startsWith("Av.")) it else "Av. $it" }).append('\n')
         return sb.toString()
     }
 
