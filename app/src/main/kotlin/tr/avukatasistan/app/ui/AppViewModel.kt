@@ -33,7 +33,9 @@ import tr.avukatasistan.mask.MaskingVault
 import tr.avukatasistan.mask.OutboundGuard
 import tr.avukatasistan.net.AramaSonucu
 import tr.avukatasistan.net.BlockedQueryException
+import tr.avukatasistan.net.BaglantiTesti
 import tr.avukatasistan.net.KendiYargiClient
+import tr.avukatasistan.net.SunucuAdresi
 import tr.avukatasistan.net.ServerConfig
 import tr.avukatasistan.workflow.ChatPrompt
 import tr.avukatasistan.workflow.PlaceholderCheck
@@ -66,6 +68,7 @@ data class UiState(
     val search: AramaSonucu? = null,
     val decisionText: String? = null,
     val selfTestReport: String? = null,
+    val baglantiRaporu: String? = null,
     /** Telefondaki modelle sohbet (yalnızca bellekte; uygulama kapanınca silinir). */
     val chat: List<ChatMsg> = emptyList(),
     /** Sohbette yazılmakta olan cevap (gerçek değerlerle). */
@@ -353,17 +356,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- İçtihat (kendi sunucu) ----------
 
     fun saveServer(url: String, token: String?) {
-        try {
-            if (url.isNotBlank()) ServerConfig(url).url
-        } catch (e: IllegalArgumentException) {
-            msg(e.message ?: "Adres geçersiz"); return
+        val adres = if (url.isBlank()) "" else SunucuAdresi.duzelt(url).let { d ->
+            d.adres ?: run { msg(d.hata ?: "Adres geçersiz"); return }
         }
         val oldToken = store.getString(SERVER)?.split('\n')?.getOrNull(1).orEmpty()
-        val newToken = token ?: oldToken
-        store.putString(SERVER, url.trim() + "\n" + newToken)
+        val newToken = token?.trim() ?: oldToken
+        store.putString(SERVER, adres + "\n" + newToken)
         client = null
-        _state.update { it.copy(serverUrl = url.trim(), serverTokenSet = newToken.isNotBlank()) }
+        _state.update { it.copy(serverUrl = adres, serverTokenSet = newToken.isNotBlank(), baglantiRaporu = null) }
         msg("Sunucu ayarı kaydedildi.")
+    }
+
+    /** Kayıtlı sunucuya bağlantıyı adım adım sınar (kullanıcı metni gönderilmez). */
+    fun baglantiSina() = launchTask("Sunucu bağlantısı sınanıyor") {
+        val parts = store.getString(SERVER)?.split('\n').orEmpty()
+        val url = parts.getOrNull(0).orEmpty()
+        if (url.isBlank()) throw IllegalStateException("Önce adresi yazıp Kaydet'e basın.")
+        val r = BaglantiTesti().calistir(url, parts.getOrNull(1).orEmpty())
+        client = null
+        _state.update { it.copy(baglantiRaporu = r.metin) }
+        msg(if (r.basarili) "Sunucu bağlantısı çalışıyor." else "Bağlantı kurulamadı; ayrıntı Ayarlar'da.")
     }
 
     private fun client(): KendiYargiClient {
@@ -436,7 +448,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 msg("İşlem durduruldu.")
             } catch (e: Throwable) {
                 // Hata mesajlarında belge içeriği yoktur (çekirdek bunu garanti eder).
-                msg(e.message ?: e.javaClass.simpleName)
+                msg(
+                    if (e is java.io.IOException) "Sunucu: " + BaglantiTesti.aciklama(e) + ". Ayarlar → \"Bağlantıyı sına\" ile nedenini görün."
+                    else e.message ?: e.javaClass.simpleName,
+                )
             } finally {
                 setBusy(null)
             }

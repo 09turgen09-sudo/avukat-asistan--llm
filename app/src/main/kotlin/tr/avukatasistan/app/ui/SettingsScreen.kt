@@ -22,6 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
@@ -58,13 +61,18 @@ fun SettingsScreen(st: UiState, vm: AppViewModel) {
             AppCard {
                 SectionLabel("Kendi Yargı sunucusu (içtihat araması)")
                 Text("Yalnızca https adresi. Telefon başka hiçbir sunucuya bağlanmaz. Erişim anahtarı telefonda şifreli saklanır.", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
-                OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Adres (ör. https://sunucum.example/mcp)") }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Adres (ör. https://sunucum.example/mcp)") }, singleLine = true, shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
                 OutlinedTextField(
                     value = token, onValueChange = { token = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
                     label = { Text(if (st.serverTokenSet) "Erişim anahtarı (kayıtlı; değiştirmek için yazın)" else "Erişim anahtarı (varsa)") },
                     visualTransformation = PasswordVisualTransformation(),
                 )
-                PrimaryButton("Kaydet", { vm.saveServer(url, token.ifBlank { null }); token = "" }, enabled = !busy)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("Kaydet", { vm.saveServer(url, token.ifBlank { null }); token = "" }, enabled = !busy)
+                    SecondaryButton("Bağlantıyı sına", vm::baglantiSina, enabled = !busy && st.serverUrl.isNotBlank())
+                }
+                st.baglantiRaporu?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
 
             AppCard {

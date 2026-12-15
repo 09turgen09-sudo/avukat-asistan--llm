@@ -10,7 +10,7 @@ import java.net.URL
 /** Kendi Yargı sunucusu ayarı. Yalnızca HTTPS ve yalnızca bu adres. */
 data class ServerConfig(val endpoint: String, val bearerToken: String = "") {
     val url: URL by lazy {
-        val u = URI(endpoint.trim())
+        val u = URI(SunucuAdresi.duzelt(endpoint).let { it.adres ?: throw IllegalArgumentException(it.hata) })
         require(u.scheme.equals("https", ignoreCase = true)) { "Sunucu adresi https:// ile başlamalı" }
         require(!u.host.isNullOrBlank()) { "Sunucu adresi geçersiz" }
         require(u.userInfo == null) { "Adreste kullanıcı adı/parola olmamalı" }
@@ -76,6 +76,23 @@ class KendiYargiClient(
         // Kimlik kullanıcıdan değil sunucudan gelmeli; böylece bu alandan veri sızdırılamaz.
         require(documentId in seenIds && documentId.all { it.isLetterOrDigit() || it == '-' }) { "Bilinmeyen karar kimliği" }
         return callTool("karar_getir", mapOf("document_id" to documentId, "azami_karakter" to azamiKarakter))
+    }
+
+    /** Yalnızca el sıkışır (kullanıcı metni gitmez); sunucunun kendini tanıttığı adı döndürür. */
+    @Synchronized
+    fun selamlas(): String {
+        sessionId = null
+        val res = rpc(
+            "initialize",
+            mapOf(
+                "protocolVersion" to "2025-06-18",
+                "capabilities" to emptyMap<String, Any>(),
+                "clientInfo" to mapOf("name" to "avukat-asistan", "version" to "0.1"),
+            ),
+        )
+        val result = res["result"] as? Map<*, *> ?: throw IOException("Sunucuya bağlanılamadı: ${errorText(res)}")
+        notify("notifications/initialized")
+        return ((result["serverInfo"] as? Map<*, *>)?.get("name") ?: "").toString().take(80)
     }
 
     internal fun parseArama(text: String): AramaSonucu {
