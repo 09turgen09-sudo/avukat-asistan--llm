@@ -150,8 +150,15 @@ class PlateDetector : Detector {
     }
 }
 
-/** UYAP dosya numaraları: 2024/1234 Esas, E. 2023/55, Karar No: 2024/12, Soruşturma No ... */
-class CaseNumberDetector : Detector {
+/**
+ * UYAP dosya numaraları: 2024/1234 Esas, E. 2023/55, Karar No: 2024/12, Soruşturma No ...
+ *
+ * [keepPrecedents] açıkken yüksek mahkeme emsal künyeleri ("Yargıtay 9. HD, E.2021/123 K.2022/45",
+ * "Danıştay 12. Daire ... 2020/77 E.") maskelenmez: yayımlanmış kararlardır ve Claude'un emsali
+ * Kendi Yargı'da bulabilmesi için gerekir. Kendi dosyanızı gösteren bağlam (başlık satırı "ESAS NO :",
+ * "Dairenizin", "dosyanız", "sayın ... başkanlığına") varsa numara yine maskelenir.
+ */
+class CaseNumberDetector(private val keepPrecedents: Boolean = true) : Detector {
     private val num = "((?:19|20)\\d{2}\\s*/\\s*\\d{1,7})"
     private val keywords =
         "esas|karar|soruşturma|sor\\.|dosya|talimat|tal\\.|d\\.\\s?iş|değişik\\s+iş|müzekkere|hazırlık|haz\\.|icra|tereke|ihtiyati\\s+tedbir|iht\\.\\s?hac\\.|takip"
@@ -160,9 +167,48 @@ class CaseNumberDetector : Detector {
     )
     private val suffix = Regex("(?iu)$NB$num\\s*(?:(?:$keywords)(?![\\p{L}])|[ek]\\.|[ek](?![\\p{L}]))")
 
-    override fun detect(text: String): List<Detection> =
-        prefix.detections(text, EntityType.DOSYA_NO, "dosya-no", Priority.DOSYA_NO, group = 1) +
+    override fun detect(text: String): List<Detection> {
+        val all = prefix.detections(text, EntityType.DOSYA_NO, "dosya-no", Priority.DOSYA_NO, group = 1) +
             suffix.detections(text, EntityType.DOSYA_NO, "dosya-no", Priority.DOSYA_NO, group = 1)
+        return if (keepPrecedents) all.filterNot { isPrecedent(text, it.start, it.end) } else all
+    }
+
+    companion object {
+        /** Yüksek mahkeme adı ya da daire kısaltması (numaradan önceki ~120 karakterde). */
+        private val highCourt = Regex(
+            "(?iu)(?<![\\p{L}])(?:yargıtay|danıştay|anayasa\\s+mahkemesi|aym|uyuşmazlık\\s+mahkemesi|" +
+                "\\d{1,2}\\s*\\.\\s*(?:hd|cd|hukuk\\s+dairesi|ceza\\s+dairesi|daire(?:si)?|d\\.)|hgk|cgk|ibk|ibbgk|ibgk|iddk|vddk)(?![\\p{L}])",
+        )
+
+        /** Kendi dosyasına işaret eden bağlam: bu varsa numara emsal sayılmaz. */
+        private val ownFile = Regex(
+            "(?iu)(?:dairenizin|dairenize|dosyanız|dosyamız|mahkemenizin|başkanlığına|başkanlığı'na|müvekkil|" +
+                "bozma\\s+ilam|yukarıda\\s+(?:esas|numarası)|bu\\s+dosya|işbu\\s+dosya)",
+        )
+
+        private val regional = Regex("(?iu)(?:bölge|(?<![\\p{L}])(?:bam|bim|bidda|istinaf))(?![\\p{L}])")
+
+        /** Satır başı etiket ("ESAS NO : 2025/1") kendi dosyanın başlığıdır. */
+        private val headerLabel = Regex("(?iu)^\\s*(?:esas|karar|dosya|soruşturma)\\s*(?:no|numarası|sayısı)?\\s*[.:]")
+
+        internal fun isPrecedent(text: String, start: Int, end: Int): Boolean {
+            val lineStart = text.lastIndexOf('\n', start - 1) + 1
+            if (headerLabel.containsMatchIn(text.substring(lineStart, start + 1).let { it.substring(0, minOf(it.length, 40)) }) &&
+                !highCourt.containsMatchIn(text.substring(lineStart, start))
+            ) return false
+            val from = (start - 120).coerceAtLeast(0)
+            // Pencereyi önceki cümle sonunda kes: başka cümledeki "Yargıtay" bu numarayı emsal yapmaz.
+            val window = text.substring(from, start).let { w ->
+                val cut = Regex("(?<![\\d])[.;!?]\\s+[A-ZÇĞİÖŞÜ]").findAll(w).lastOrNull()?.range?.first?.plus(1) ?: 0
+                w.substring(cut)
+            }
+            val tail = text.substring(end, (end + 60).coerceAtMost(text.length))
+            if (ownFile.containsMatchIn(window) || ownFile.containsMatchIn(tail.substringBefore('.'))) return false
+            // Bölge adliye/idare mahkemesi daireleri çoğunlukla kendi dosyanın istinaf aşamasıdır.
+            if (regional.containsMatchIn(window)) return false
+            return highCourt.containsMatchIn(window)
+        }
+    }
 }
 
 class BirthDateDetector : Detector {

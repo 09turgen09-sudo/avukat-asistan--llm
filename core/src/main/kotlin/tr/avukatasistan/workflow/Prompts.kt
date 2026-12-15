@@ -55,7 +55,25 @@ $partials
 >>>
 """.trim()
 
+    /** Claude devir notunun model bölümü. Başlıklar [tr.avukatasistan.handoff.DevirNotuYazici] tarafından aranır. */
+    val DEVIR_BASLIKLARI = listOf(
+        "OLAYLAR", "TARAFLARIN İDDİALARI", "GEREKÇE", "UYUŞMAZLIK NOKTALARI", "DELİLLER", "ANAHTAR KAVRAMLAR",
+    )
+
     private fun styleRules(style: SummaryStyle) = when (style) {
+        SummaryStyle.DEVIR -> """Biçim: aşağıdaki başlıkları AYNEN ve bu sırayla yaz, her başlığın altına kısa maddeler ("- ") koy. Bilgi yoksa başlığın altına "- belgede yok" yaz.
+## OLAYLAR
+(tarih sırasıyla; her maddede tarih + olay)
+## TARAFLARIN İDDİALARI
+(her maddeye kimin iddiası olduğunu yaz: "[KISI_1] (davacı): ...")
+## GEREKÇE
+(mahkemenin, idarenin ya da savcılığın gerekçesi; yoksa "- belgede yok")
+## UYUŞMAZLIK NOKTALARI
+(çözülmesi gereken hukuki sorunlar; her biri tek soru cümlesi, "?" ile biter)
+## DELİLLER
+## ANAHTAR KAVRAMLAR
+(içtihat aramasında kullanılacak 3-6 hukuki terim, tek satırda virgülle; kişi adı, etiket ya da numara YAZMA)"""
+
         SummaryStyle.KISA -> "Biçim: en fazla 8 kısa madde. İlk madde belgenin türü ve konusu olsun."
         SummaryStyle.DETAYLI -> """Biçim (başlıkları aynen kullan, boş kalanı atla):
 BELGE TÜRÜ VE KONUSU:

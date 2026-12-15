@@ -18,27 +18,32 @@ data class Session(
     val summaryMasked: String = "",
     val warnings: List<String> = emptyList(),
     val vault: MaskingVault = MaskingVault(),
+    /** Claude devir notu (maskeli; cihazdan çıkabilecek tek metin). */
+    val devirNotu: String = "",
 ) {
     val hasDocument get() = originalText.isNotEmpty()
 
     fun serialize(): ByteArray {
         val bos = ByteArrayOutputStream()
         DataOutputStream(bos).use { o ->
-            o.writeInt(1)
+            o.writeInt(2)
             for (s in listOf(docName, originalText, extraNames, maskedText, summaryMasked, warnings.joinToString("\u0000"))) o.str(s)
             val v = vault.serialize()
             o.writeInt(v.size); o.write(v)
             v.fill(0)
+            o.str(devirNotu)
         }
         return bos.toByteArray()
     }
 
     companion object {
         fun deserialize(b: ByteArray): Session = DataInputStream(ByteArrayInputStream(b)).use { i ->
-            require(i.readInt() == 1)
+            val version = i.readInt()
+            require(version in 1..2)
             val s = List(6) { i.str() }
             val v = ByteArray(i.readInt()).also { i.readFully(it) }
-            Session(s[0], s[1], s[2], s[3], s[4], s[5].split('\u0000').filter { it.isNotEmpty() }, MaskingVault.deserialize(v))
+            val devir = if (version >= 2) i.str() else ""
+            Session(s[0], s[1], s[2], s[3], s[4], s[5].split('\u0000').filter { it.isNotEmpty() }, MaskingVault.deserialize(v), devir)
         }
 
         private fun DataOutputStream.str(s: String) { val b = s.toByteArray(Charsets.UTF_8); writeInt(b.size); write(b) }
