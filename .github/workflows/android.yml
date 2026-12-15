@@ -21,6 +21,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Çekirdek testleri (uydurma veriyle)
         run: ./gradlew test --no-daemon 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+      - name: Kullanılan LiteRT-LM sürümü
+        run: ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon | grep -m1 "litertlm-android" | sed 's/^/::notice::/'
       - name: Android APK (release, debug anahtarıyla imzalı)
         run: ./gradlew :app:assembleRelease --no-daemon 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       # Hata satırlarını GitHub "annotation" olarak gösterir (günlüğü açmadan görülsün diye).

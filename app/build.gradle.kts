@@ -53,7 +53,7 @@ dependencies {
     implementation(project(":core"))
 
     // Cihaz içi LLM (Gemma 4 E2B .litertlm)
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.2")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.+")
     // PDF metni (Apache PDFBox'ın Android sürümü)
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     // Taranmış PDF / fotoğraf için cihaz içi OCR (model APK içinde, indirme yok)
