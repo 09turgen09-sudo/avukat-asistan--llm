@@ -1,0 +1,262 @@
+package tr.avukatasistan.mask
+
+import tr.avukatasistan.mask.Turkish.LOWER
+import tr.avukatasistan.mask.Turkish.UPPER
+
+/** Kural tabanlı (regex + kontrol hanesi) dedektörler. Öncelik değerleri [Priority] içinde. */
+object Priority {
+    const val KNOWN = 100
+    const val EPOSTA = 90
+    const val IBAN = 90
+    const val KART = 86
+    const val TCKN = 85
+    const val VKN_CONTEXT = 82
+    const val DOSYA_NO = 80
+    const val DOGUM_TARIHI = 80
+    const val TELEFON = 75
+    const val ADRES = 70
+    const val LABELED = 65
+    const val PLAKA = 60
+    const val VKN = 55
+    const val SIRKET = 50
+    const val KISI = 40
+    const val TCKN_INVALID = 30
+    const val NUMARA = 20
+}
+
+private fun Regex.detections(
+    text: String,
+    type: EntityType,
+    name: String,
+    priority: Int,
+    group: Int = 0,
+    accept: (MatchResult) -> Boolean = { true },
+): List<Detection> = findAll(text).filter(accept).mapNotNull { m ->
+    val g = m.groups[group] ?: return@mapNotNull null
+    Detection(g.range.first, g.range.last + 1, type, g.value, name, priority)
+}.toList()
+
+/** Önünde/arkasında belirtilen pencere içinde anahtar kelime var mı? */
+internal fun hasContext(text: String, start: Int, end: Int, keywords: Regex, before: Int = 40, after: Int = 0): Boolean {
+    val s = (start - before).coerceAtLeast(0)
+    val e = (end + after).coerceAtMost(text.length)
+    return keywords.containsMatchIn(text.substring(s, start)) ||
+        (after > 0 && keywords.containsMatchIn(text.substring(end, e)))
+}
+
+private const val NB = "(?<![\\d])"   // öncesinde rakam yok
+private const val NA = "(?![\\d])"    // sonrasında rakam yok
+
+class TcknDetector : Detector {
+    private val contiguous = Regex("$NB([1-9]\\d{10})$NA")
+    private val spaced = Regex("$NB([1-9]\\d{2}[ .]\\d{3}[ .]\\d{3}[ .]\\d{2})$NA")
+    private val context = Regex("(?i)(t\\.?\\s?c\\.?|kimlik|tckn|t\\.c\\.k\\.n)")
+
+    override fun detect(text: String): List<Detection> {
+        val out = mutableListOf<Detection>()
+        for (m in contiguous.findAll(text) + spaced.findAll(text)) {
+            val d = Turkish.digits(m.value)
+            val r = m.range
+            when {
+                Checksums.isValidTckn(d) ->
+                    out += Detection(r.first, r.last + 1, EntityType.TCKN, m.value, "tckn", Priority.TCKN)
+                hasContext(text, r.first, r.last + 1, context) ->
+                    // Yazım hatalı kimlik no: kontrol hanesi tutmasa da bağlam varsa maskele.
+                    out += Detection(r.first, r.last + 1, EntityType.TCKN, m.value, "tckn-baglam", Priority.TCKN)
+                else ->
+                    out += Detection(r.first, r.last + 1, EntityType.NUMARA, m.value, "tckn-gecersiz", Priority.TCKN_INVALID)
+            }
+        }
+        return out
+    }
+}
+
+class VknDetector : Detector {
+    private val re = Regex("$NB(\\d{10})$NA")
+    private val context = Regex("(?i)(vkn|vergi|v\\.?\\s?d\\.?|v\\.?\\s?no)")
+
+    override fun detect(text: String): List<Detection> = re.findAll(text).mapNotNull { m ->
+        val r = m.range
+        val ctx = hasContext(text, r.first, r.last + 1, context)
+        when {
+            ctx -> Detection(r.first, r.last + 1, EntityType.VKN, m.value, "vkn-baglam", Priority.VKN_CONTEXT)
+            Checksums.isValidVkn(m.value) -> Detection(r.first, r.last + 1, EntityType.VKN, m.value, "vkn", Priority.VKN)
+            else -> null
+        }
+    }.toList()
+}
+
+class IbanDetector : Detector {
+    // TR + 24 hane, 4'lü gruplar arasında boşluk olabilir.
+    private val tr = Regex("(?i)(?<![\\p{L}\\d])TR\\s?\\d{2}(?:\\s?\\d{4}){5}\\s?\\d{2}$NA")
+    private val foreign = Regex("(?<![\\p{L}\\d])[A-Z]{2}\\d{2}(?:\\s?[A-Z0-9]{4}){2,7}(?:\\s?[A-Z0-9]{1,4})?(?![\\p{L}\\d])")
+
+    override fun detect(text: String): List<Detection> {
+        // TR deseni kontrol hanesi tutmasa da maskelenir (yazım hatası olabilir; sızıntı olmasın).
+        val out = tr.detections(text, EntityType.IBAN, "iban", Priority.IBAN).toMutableList()
+        out += foreign.detections(text, EntityType.IBAN, "iban-yabanci", Priority.IBAN) { Checksums.isValidIban(it.value) }
+        return out
+    }
+}
+
+class CreditCardDetector : Detector {
+    private val re = Regex("$NB(\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{1,7})$NA")
+    override fun detect(text: String) =
+        re.detections(text, EntityType.KREDI_KARTI, "kart", Priority.KART) { Checksums.isValidLuhn(Turkish.digits(it.value)) }
+}
+
+class EmailDetector : Detector {
+    private val re = Regex("(?i)[a-z0-9._%+\\-çğıöşü]+@[a-z0-9.\\-çğıöşü]+\\.[a-z]{2,}")
+    override fun detect(text: String) = re.detections(text, EntityType.EPOSTA, "eposta", Priority.EPOSTA)
+}
+
+class PhoneDetector : Detector {
+    // +90 / 0090 / 0 önekli ya da öneksiz; 5xx cep, 2xx-4xx sabit hat, 850. (0532) 123 45 67 vb.
+    private val re = Regex(
+        "(?<![\\d+])(?:(?:\\+|00)\\s?90[\\s.-]?|\\(?0[\\s.-]?)?\\(?(?:5\\d{2}|[2-4]\\d{2}|850)\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{2}[\\s.-]?\\d{2}$NA",
+    )
+    private val shortRe = Regex("(?<![\\d])444[\\s.-]?\\d{2}[\\s.-]?\\d{2}$NA")
+
+    override fun detect(text: String): List<Detection> {
+        val out = re.detections(text, EntityType.TELEFON, "telefon", Priority.TELEFON).toMutableList()
+        // 444'lü kurumsal hatlar kişisel veri değil; maskelemiyoruz.
+        out.removeAll { d -> shortRe.matches(d.text.trim()) }
+        return out
+    }
+}
+
+class PlateDetector : Detector {
+    // İl kodu (01-81) + 1-3 harf + 2-5 rakam. Q, W, X ve Türkçe harfler plakada kullanılmaz.
+    private val re = Regex("(?<![\\p{L}\\d])(0[1-9]|[1-7]\\d|8[01])\\s?([A-PR-VYZ]{1,3})\\s?(\\d{2,5})(?![\\p{L}\\d])")
+    private val notPlate = setOf("TL", "TRY", "USD", "EUR", "KDV", "HD", "CD", "TCK", "TBK", "TMK", "HMK", "CMK", "AY", "YIL")
+
+    override fun detect(text: String) = re.detections(text, EntityType.PLAKA, "plaka", Priority.PLAKA) { m ->
+        val letters = m.groupValues[2]
+        val digits = m.groupValues[3].length
+        letters !in notPlate && when (letters.length) {
+            1 -> digits in 4..5
+            2 -> digits in 3..4
+            else -> digits in 2..3
+        }
+    }
+}
+
+/** UYAP dosya numaraları: 2024/1234 Esas, E. 2023/55, Karar No: 2024/12, Soruşturma No ... */
+class CaseNumberDetector : Detector {
+    private val num = "((?:19|20)\\d{2}\\s*/\\s*\\d{1,7})"
+    private val keywords =
+        "esas|karar|soruşturma|sor\\.|dosya|talimat|tal\\.|d\\.\\s?iş|değişik\\s+iş|müzekkere|hazırlık|haz\\.|icra|tereke|ihtiyati\\s+tedbir|iht\\.\\s?hac\\.|takip"
+    private val prefix = Regex(
+        "(?iu)(?:(?<![\\p{L}])(?:$keywords)(?:\\s+(?:no|numarası|sayısı|sayılı))?|(?<![\\p{L}])[ek])\\s*[.:]?\\s*(?:no\\s*[.:]?\\s*)?$num",
+    )
+    private val suffix = Regex("(?iu)$NB$num\\s*(?:(?:$keywords)(?![\\p{L}])|[ek]\\.|[ek](?![\\p{L}]))")
+
+    override fun detect(text: String): List<Detection> =
+        prefix.detections(text, EntityType.DOSYA_NO, "dosya-no", Priority.DOSYA_NO, group = 1) +
+            suffix.detections(text, EntityType.DOSYA_NO, "dosya-no", Priority.DOSYA_NO, group = 1)
+}
+
+class BirthDateDetector : Detector {
+    private val date = "(\\d{1,2}[./-]\\d{1,2}[./-](?:19|20)\\d{2}|(?:19|20)\\d{2}[./-]\\d{1,2}[./-]\\d{1,2})"
+    private val before = Regex("(?iu)(?:doğum\\s+tarihi|doğ\\.\\s*tar\\.|d\\.\\s?t\\.?|doğumlu)\\s*[:.]?\\s*$date")
+    private val after = Regex("(?iu)$date\\s*(?:doğumlu|d\\.\\s?lu|doğ\\.)")
+    private val bornYear = Regex("(?iu)((?:19|20)\\d{2})\\s+doğumlu")
+
+    override fun detect(text: String) =
+        before.detections(text, EntityType.DOGUM_TARIHI, "dogum", Priority.DOGUM_TARIHI, 1) +
+            after.detections(text, EntityType.DOGUM_TARIHI, "dogum", Priority.DOGUM_TARIHI, 1) +
+            bornYear.detections(text, EntityType.DOGUM_TARIHI, "dogum", Priority.DOGUM_TARIHI, 1)
+}
+
+/** 9 haneden uzun her sayı dizisi (hesap no, abone no, MERSİS, poliçe no ...). En düşük öncelik. */
+class LongNumberDetector : Detector {
+    private val re = Regex("$NB\\d{9,}$NA")
+    override fun detect(text: String) = re.detections(text, EntityType.NUMARA, "uzun-sayi", Priority.NUMARA)
+}
+
+/**
+ * "Etiket: değer" biçimindeki alanlar (Baba Adı: ..., Seri No: ..., Abone No: ...).
+ * Değer satır sonuna, virgüle ya da noktalı virgüle kadar alınır.
+ */
+class LabeledFieldDetector : Detector {
+    private val labels: List<Pair<String, EntityType>> = listOf(
+        "baba\\s+adı" to EntityType.KISI,
+        "ana\\s+adı" to EntityType.KISI,
+        "anne\\s+adı" to EntityType.KISI,
+        "ad[ıi]?\\s*[-/]?\\s*soyad[ıi]?" to EntityType.KISI,
+        "ad\\s+soyad" to EntityType.KISI,
+        "doğum\\s+yeri" to EntityType.DIGER,
+        "nüfusa\\s+kayıtlı\\s+olduğu\\s+yer" to EntityType.DIGER,
+        "nüfusa\\s+kayıtlı" to EntityType.DIGER,
+        "(?:kimlik\\s+)?seri\\s+no" to EntityType.NUMARA,
+        "pasaport\\s+no" to EntityType.NUMARA,
+        "ehliyet\\s+no" to EntityType.NUMARA,
+        "sürücü\\s+belgesi\\s+no" to EntityType.NUMARA,
+        "sgk\\s+(?:sicil\\s+)?no" to EntityType.NUMARA,
+        "sicil\\s+no" to EntityType.NUMARA,
+        "hesap\\s+no" to EntityType.NUMARA,
+        "müşteri\\s+no" to EntityType.NUMARA,
+        "abone\\s+no" to EntityType.NUMARA,
+        "poliçe\\s+no" to EntityType.NUMARA,
+        "mersis\\s+no" to EntityType.NUMARA,
+        "ticaret\\s+sicil\\s+no" to EntityType.NUMARA,
+        "baro\\s+sicil\\s+no" to EntityType.NUMARA,
+        "şasi\\s+no" to EntityType.NUMARA,
+        "motor\\s+no" to EntityType.NUMARA,
+        "ada\\s*/\\s*parsel" to EntityType.DIGER,
+        "tapu\\s+kaydı" to EntityType.DIGER,
+    )
+    private val res = labels.map { (label, type) ->
+        Regex("(?iu)(?<![\\p{L}])$label\\s*[:：]\\s*([^\\n,;]{1,80})") to type
+    }
+
+    override fun detect(text: String): List<Detection> = res.flatMap { (re, type) ->
+        re.findAll(text).mapNotNull { m ->
+            val g = m.groups[1] ?: return@mapNotNull null
+            val raw = g.value
+            val trimmedEnd = raw.trimEnd()
+            val lead = raw.length - raw.trimStart().length
+            if (trimmedEnd.isBlank()) return@mapNotNull null
+            val start = g.range.first + lead
+            Detection(start, g.range.first + trimmedEnd.length, type, text.substring(start, g.range.first + trimmedEnd.length), "etiketli-alan", Priority.LABELED)
+        }.toList()
+    }
+}
+
+/** Ticari unvanlar: "... A.Ş.", "... Ltd. Şti.", "... Limited Şirketi" vb. */
+class CompanyDetector : Detector {
+    private val word = "[${UPPER}0-9][\\p{L}0-9&'.-]*"
+    private val suffix =
+        "(?:A\\.\\s?Ş\\.?|Anonim\\s+Şirketi|ANONİM\\s+ŞİRKETİ|Ltd\\.?\\s?Şti\\.?|LTD\\.?\\s?ŞTİ\\.?|Limited\\s+Şirketi|LİMİTED\\s+ŞİRKETİ|Kollektif\\s+Şirketi|Komandit\\s+Şirketi|Kooperatifi|KOOPERATİFİ)"
+    private val re = Regex("((?:$word\\s+){1,8})$suffix")
+
+    override fun detect(text: String): List<Detection> = re.findAll(text).mapNotNull { m ->
+        // Baştaki rol kelimelerini (Davalı, Müvekkil ...) unvandan çıkar.
+        var start = m.range.first
+        val tokens = Regex("\\S+").findAll(m.groupValues[1]).toList()
+        for (t in tokens) {
+            if (Turkish.key(t.value) in NameLists.roleWords || Turkish.key(t.value) in NameLists.stopWords) {
+                start = m.range.first + t.range.last + 1
+                while (start < text.length && text[start].isWhitespace()) start++
+            } else break
+        }
+        val end = m.range.last + 1
+        if (end - start < 4) null
+        else Detection(start, end, EntityType.SIRKET, text.substring(start, end), "sirket", Priority.SIRKET)
+    }.toList()
+}
+
+/** Kullanıcının elle eklediği isimler/değerler (ör. dosyadaki müvekkil adı). Büyük/küçük harf duyarsız. */
+class KnownEntityDetector(private val entries: Map<String, EntityType>) : Detector {
+    private val patterns = entries.filterKeys { it.isNotBlank() }.map { (value, type) ->
+        val parts = value.trim().split(Regex("\\s+")).joinToString("\\s+") { Regex.escape(it) }
+        Regex("(?iu)(?<![\\p{L}\\d])$parts(?![\\p{L}\\d])") to type
+    }
+
+    override fun detect(text: String): List<Detection> = patterns.flatMap { (re, type) ->
+        re.detections(text, type, "bilinen", Priority.KNOWN)
+    }
+}
+
+internal val NAME_WORD_RE = Regex(Turkish.NAME_WORD)
+internal const val LETTERS = "$UPPER$LOWER"
