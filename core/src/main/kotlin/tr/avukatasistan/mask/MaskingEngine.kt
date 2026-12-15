@@ -6,6 +6,11 @@ data class MaskingConfig(
     val maskCompanies: Boolean = true,
     /** 9+ haneli tüm sayıları maskele (hesap, abone, poliçe, MERSİS no ...). */
     val maskLongNumbers: Boolean = true,
+    /**
+     * Yargıtay/Danıştay/AYM emsal künyelerindeki esas/karar numaralarını açık bırak (yayımlanmış kararlar).
+     * Kendi dosyanın numarası her durumda maskelenir. Bkz. [CaseNumberDetector].
+     */
+    val keepPrecedentCitations: Boolean = true,
     /** Kullanıcının dosya için elle girdiği isimler/değerler (ör. müvekkil adı). */
     val knownEntities: Map<String, EntityType> = emptyMap(),
     /** Ek dedektörler (ör. büroya özel numara biçimleri). */
@@ -37,7 +42,7 @@ class MaskingEngine(private val config: MaskingConfig = MaskingConfig()) {
         add(CreditCardDetector())
         add(TcknDetector())
         add(VknDetector())
-        add(CaseNumberDetector())
+        add(CaseNumberDetector(config.keepPrecedentCitations))
         add(BirthDateDetector())
         add(PhoneDetector())
         add(AddressDetector())

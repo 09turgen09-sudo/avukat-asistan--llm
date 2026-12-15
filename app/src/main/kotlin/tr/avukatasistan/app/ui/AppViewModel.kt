@@ -18,6 +18,11 @@ import tr.avukatasistan.app.security.SecureStore
 import tr.avukatasistan.draft.PetitionDraft
 import tr.avukatasistan.draft.PetitionDrafter
 import tr.avukatasistan.draft.PetitionInput
+import tr.avukatasistan.handoff.DevirGirdisi
+import tr.avukatasistan.handoff.DevirNotu
+import tr.avukatasistan.handoff.DevirNotuYazici
+import tr.avukatasistan.handoff.HukukiUrun
+import tr.avukatasistan.handoff.Sifat
 import tr.avukatasistan.llm.SecondaryCheck
 import tr.avukatasistan.mask.EntityType
 import tr.avukatasistan.mask.MaskResult
@@ -56,6 +61,8 @@ data class UiState(
     val search: AramaSonucu? = null,
     val decisionText: String? = null,
     val selfTestReport: String? = null,
+    /** Son hazırlanan Claude devir notu ve kontrol sonuçları (metin [Session.devirNotu]'nda da saklanır). */
+    val devir: DevirNotu? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -156,6 +163,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val warnings = loaded.doc.warnings + (if (loaded.doc.metadata.isNotEmpty()) listOf("Belge özelliklerinde (yazar vb.) bilgi var; metne dahil edilmedi.") else emptyList())
         _state.value.session.vault.clear()
         setSession(Session(loaded.name, loaded.doc.text, "", result.maskedText, "", warnings, vault), result)
+        _state.update { it.copy(devir = null) }
     }
 
     /** Avukatın eklediği isimlerle yeniden maskeler. */
@@ -164,7 +172,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         s.vault.clear()
         val vault = MaskingVault()
         val result = mask(s.originalText, extraNames, vault)
-        setSession(s.copy(extraNames = extraNames, maskedText = result.maskedText, summaryMasked = "", vault = vault), result)
+        setSession(s.copy(extraNames = extraNames, maskedText = result.maskedText, summaryMasked = "", devirNotu = "", vault = vault), result)
+        _state.update { it.copy(devir = null) }
     }
 
     fun secondaryCheck() = launchTask("Model ile ek kontrol", cancellable = true) {
@@ -189,6 +198,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (unknown.isNotEmpty()) msg("Dikkat: özette belgede karşılığı olmayan etiket ya da boşluklar var (${unknown.joinToString()}). Bu yerleri belgeyle karşılaştırın.")
     }
 
+    // ---------- Claude devir notu ----------
+
+    /** Müvekkil / karşı taraf seçimi için: yer tutucu → gerçek ad (yalnızca ekranda gösterilir). */
+    fun taraflar(): List<Pair<String, String>> = _state.value.session.vault.entries()
+        .filterKeys { it.startsWith("[KISI_") || it.startsWith("[SIRKET_") }.toList()
+
+    /**
+     * Claude'a verilecek maskeli devir notunu hazırlar: telefondaki model sabit başlıklı bölümleri yazar,
+     * kod üst bilgiyi ve arama önerilerini ekler, sonuç sızıntı kontrolünden geçer.
+     * [DevirNotu.gonderilebilir] false ise arayüz kopyala/paylaş düğmelerini kapatmalıdır.
+     */
+    fun devirNotuHazirla(
+        urun: HukukiUrun,
+        muvekkil: String? = null,
+        sifat: Sifat? = null,
+        karsiTaraf: List<String> = emptyList(),
+        avukatNotu: String = "",
+    ) = launchTask("Claude devir notu hazırlanıyor", cancellable = true) {
+        val s = _state.value.session
+        val m = ensureModel()
+        val govde = Summarizer(m).summarize(s.maskedText, SummaryStyle.DEVIR) { p ->
+            setBusy(Busy(p.label, p.step, p.total, s.vault.unmask(p.partial), cancellable = true))
+        }
+        val not = DevirNotuYazici.yaz(
+            s.maskedText, govde, DevirGirdisi(urun, muvekkil, sifat, karsiTaraf, avukatNotu), s.vault, _state.value.maskCounts,
+        )
+        _state.update { it.copy(devir = not) }
+        setSession(_state.value.session.copy(devirNotu = if (not.gonderilebilir) not.metin else ""), null)
+        when {
+            !not.gonderilebilir -> msg("Devir notu GÖNDERİLEMEZ: ${not.sizintilar.size} olası kişisel veri bulundu. Ek isimleri girip yeniden maskeleyin.")
+            not.uyarilar.isNotEmpty() -> msg("Not hazır. Kontrol edin: ${not.uyarilar.joinToString("; ")}")
+        }
+    }
+
+    /**
+     * Claude'un cevabını (dilekçe, mütalaa…) telefonda gerçek isimlerle açar.
+     * İkinci değer: kasada karşılığı olmayan etiketler (Claude uydurmuş olabilir).
+     */
+    fun claudeCevabiniAc(text: String): Pair<String, List<String>> {
+        val vault = _state.value.session.vault
+        return vault.unmask(text) to PlaceholderCheck.unknown(text, vault)
+    }
+
     private fun mask(text: String, extraNames: String, vault: MaskingVault): MaskResult {
         val known = extraNames.split(',', '\n', ';').map { it.trim() }.filter { it.length >= 2 }.associateWith { EntityType.KISI }
         return MaskingEngine(MaskingConfig(knownEntities = known)).mask(text, vault)
@@ -204,7 +256,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearSession() {
         _state.value.session.vault.clear()
         store.delete(SESSION)
-        _state.update { it.copy(session = Session(), maskCounts = emptyMap(), draft = null, search = null, decisionText = null) }
+        _state.update { it.copy(session = Session(), maskCounts = emptyMap(), draft = null, search = null, decisionText = null, devir = null) }
         msg("Oturum silindi.")
     }
 

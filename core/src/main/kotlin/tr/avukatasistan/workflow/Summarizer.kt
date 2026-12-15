@@ -8,6 +8,8 @@ import tr.avukatasistan.mask.MaskingVault
 enum class SummaryStyle(val ad: String) {
     KISA("Kısa özet (5-8 madde)"),
     DETAYLI("Ayrıntılı özet (taraflar, olaylar, talepler, deliller, süreler)"),
+    /** Claude devir notunun model bölümü (sabit başlıklar). Bkz. [tr.avukatasistan.handoff.DevirNotuYazici]. */
+    DEVIR("Claude devir notu (olaylar, iddialar, gerekçe, uyuşmazlık noktaları)"),
 }
 
 /** Uzun işlerde arayüze ilerleme bildirimi. */
@@ -35,7 +37,7 @@ class Summarizer(
         require(chunks.isNotEmpty()) { "Özetlenecek metin boş" }
         if (chunks.size == 1) {
             onProgress(Progress(1, 1, "Özet yazılıyor"))
-            return llm.generate(Prompts.summary(chunks[0], style), reduceOutputTokens) {
+            return llm.generate(Prompts.summary(chunks[0], style), outTokens(style)) {
                 onProgress(Progress(1, 1, "Özet yazılıyor", it))
             }.trim()
         }
@@ -50,6 +52,9 @@ class Summarizer(
         return reduce(partials, style, total, onProgress, depth = 0)
     }
 
+    /** Devir notunun altı başlığı daha uzun çıktı ister (2400 + istem + 900 < 4096). */
+    private fun outTokens(style: SummaryStyle) = if (style == SummaryStyle.DEVIR) reduceOutputTokens + 200 else reduceOutputTokens
+
     private fun reduce(partials: List<String>, style: SummaryStyle, total: Int, onProgress: (Progress) -> Unit, depth: Int): String {
         // Parça özetleri de sığmıyorsa önce kendi aralarında birleştirilir.
         val joined = partials.mapIndexed { i, p -> "### Bölüm ${i + 1}\n$p" }.joinToString("\n\n")
@@ -59,7 +64,7 @@ class Summarizer(
             return reduce(merged, style, total, onProgress, depth + 1)
         }
         onProgress(Progress(total, total, "Bölüm özetleri birleştiriliyor"))
-        return llm.generate(Prompts.mergeSummaries(groups.first(), style), reduceOutputTokens) {
+        return llm.generate(Prompts.mergeSummaries(groups.first(), style), outTokens(style)) {
             onProgress(Progress(total, total, "Bölüm özetleri birleştiriliyor", it))
         }.trim()
     }

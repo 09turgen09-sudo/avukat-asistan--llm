@@ -95,6 +95,10 @@ class NameDetector(
             .joinToString("|") { Regex.escape(it) } +
             ")\\s*(?:\\(?\\d+\\)?\\s*[-.)]?\\s*)?[:\\-–]?\\s*(?:(?:av|dr|prof|doç|sn|sayın)\\.?\\s*)?$",
     )
+    private val institutionAfter = Regex(
+        "(?iu)^\\s+(?:bakanlığı|bakanlığına|valiliği|valiliğine|kaymakamlığı|kaymakamlığına|belediyesi|belediye\\s+başkanlığı|" +
+            "il\\s+müdürlüğü|genel\\s+müdürlüğü|müdürlüğü|müdürlüğüne|başkanlığı|başkanlığına|kurumu|kurumuna|idaresi|üniversitesi|rektörlüğü)(?![\\p{L}])",
+    )
     private val honorificAfter = Regex("^\\s+(?:Bey|Hanım|Beyefendi|Hanımefendi|BEY|HANIM)(?![\\p{L}])")
     private val kinshipAfter = Regex("^\\s+(?:oğlu|kızı|OĞLU|KIZI)(?![\\p{L}])")
     /** Ardından kimlik/telefon bilgisi gelen ad: "Saniye Ocaklı (Tel: ...)", "Zeliha KARAKOÇ (T.C. Kimlik No: ...)". */
@@ -116,6 +120,8 @@ class NameDetector(
                 // "murisi İzmir'e götürdü": rol kelimesinden sonra gelen il adı kişi adı değildir.
                 // İl adı soyad olabilir ("Ahmet Bolu"), bu yüzden yalnızca dizinin başındaysa atlanır.
                 val named = run.dropWhile { it.key in NameLists.provinces }
+                // "DAVALI : Sağlık Bakanlığı", "Ankara Valiliği": ardından kamu kurumu gelen kelime kişi adı değildir.
+                if (institutionAfter.containsMatchIn(text.substring(run.last().end, minOf(text.length, run.last().end + 24)))) continue
                 if (named.isNotEmpty()) found += span(text, named.take(4), "isim-rol")
                 continue
             }
