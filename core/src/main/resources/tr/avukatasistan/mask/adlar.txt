@@ -1,0 +1,27 @@
+# Yaygın Türkçe kişi adları (küçük harf, satır başına bir ad). Liste genişletilebilir.
+abdullah abdulkadir abdurrahman adem adil adnan ahmet akın alev ali alp alper alpaslan altan anıl arda arif arzu aslı aslıhan asuman aydın aygül ayhan aykut aylin ayşe ayşegül aysel aysun ayten aziz
+bahar bahri baki banu baran barış başak batuhan bayram bedia bekir belgin belma bengü beril berk berkay berna betül beyza bilal bilge birol buket bülent burak burcu burçin büşra
+cafer can canan cansu caner celal cem cemal cemil cemile cengiz cevat cevdet ceyda ceylan cihan cüneyt
+çağatay çağla çağlar çağrı çiğdem çetin
+damla demet demir deniz derya devrim didem dilan dilek dilara dilek doğan doğukan duygu dursun
+ebru ece ecem eda eda edip egemen ekin ekrem elçin elif elvan emel emin emine emir emre ender engin enes ercan erdal erdem erdoğan eren ergün erhan erkan erol ersin ertan ertuğrul esat esen esin esma esra eylem eyüp ezgi
+fadime fahri faruk fatih fatma fazıl ferda feride ferhat feyza figen filiz fikret funda furkan fuat
+gamze gizem gonca gökay gökhan göksel gökçe gönül görkem gül gülay gülben gülcan güler gülşen gülsüm gülten güneş gürkan gürsel güven
+hacer hakan hale halil halim halit hamdi hamit hande hanife harun hasan hatice havva hayati haydar hayri hayriye hazal hülya hüseyin hüsnü
+ibrahim ilhan ilkay ilker ilknur ilyas irem ismail ismet ipek
+kaan kadir kadriye kamil kazım kemal kenan kerem kevser kezban kübra kudret
+latife leman leyla levent lütfi
+mahmut makbule mehmet melek melike melis meltem mehtap meral merve mesut metin mine mithat muhammed muhammet muharrem murat musa mustafa muzaffer mükerrem mümin münevver müslüm
+nail naci nadide nazan nazlı necati necdet necla necmi nedim nejat nergis nesrin neslihan nevin nihal nihat nilay nilgün nilüfer nur nuray nurcan nurettin nurhan nuri nurten
+oğuz oğuzhan okan oktay onur orhan osman oya ozan
+ömer önder özge özgür özlem öznur
+pelin perihan pınar
+rabia rahmi ramazan rana rasim raşit recep remzi reşat reyhan rıza rukiye rüya rüştü
+sabri sadık sadettin safiye sait salih saliha samet sami sanem savaş seda sedat sefa selahattin selçuk selda selim selin selma sema semih semra senem serap serdar seren serhat serkan sermin serpil sevda sevgi sevil sevim sevtap seyfi sezai sezen sezgin sibel sinan sinem soner songül suat sultan suna süleyman sümeyye
+şahin şaban şebnem şenay şener şengül şerife şevket şeyma şükran şükrü şule
+tahir tahsin talat taner tamer tanju tarık tayfun tayyar tekin tolga tuba tuğba tuğçe tuğrul tülay tülin tuncay tuncer turan turgay turgut tülay
+uğur ufuk ulaş ulvi umut utku
+ümit ümmühan ünal üzeyir
+vahit vedat veli vildan volkan
+yahya yakup yalçın yasemin yasin yaşar yavuz yeliz yeşim yıldız yılmaz yiğit yunus yusuf yüksel
+zafer zahide zehra zekeriya zeki zerrin zeynep zübeyde zühal
