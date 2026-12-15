@@ -136,9 +136,10 @@ private fun HomeScreen(st: UiState, vm: AppViewModel) {
     val s = st.session
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).background(Renk.Lacivert, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                Icon(Ikon.Terazi, null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color(0xFFE9D9B4))
-            }
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(tr.avukatasistan.app.R.drawable.ic_launcher_foreground), null,
+                Modifier.size(40.dp).background(Renk.Lacivert, RoundedCornerShape(11.dp)),
+            )
             Text("Avukat Asistanı", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 10.dp).weight(1f))
             IconButton(onClick = { vm.go(Screen.SETTINGS) }) { Icon(Ikon.Ayarlar, "Ayarlar", tint = Renk.Murekkep) }
         }

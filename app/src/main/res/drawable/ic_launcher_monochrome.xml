@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uygulama simgesi: gözü bağlı Themis profili (tasarım: logo önerisi A). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.86" android:scaleY="0.86" android:translateY="-2">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M47 25 C 43 29, 41 34, 41 39 L 40.5 42 C 39 45, 36.5 48, 35.5 50.5 C 35 51.6, 36 52.3, 37.4 52.5 L 38.6 52.8 C 38 54, 38.2 54.8, 39 55.2 C 38.4 56, 38.5 56.8, 39.4 57.2 C 38.6 58.4, 38.8 59.6, 39.6 61 C 40.4 63.2, 42 64.4, 45 64.6 C 47.5 64.8, 49.5 66, 50.5 68.5 L 50.5 76 C 50 80, 46 84, 36 88 L 34 93 L 82 93 C 79 86, 72 80, 68 74 L 67 62 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M45 24 C 52 17, 66 16, 74 22 C 81 27, 84 36, 82 46 C 81 52, 76 56, 72 60 C 70 63, 69 68, 70 73 L 66 72 C 64 66, 63 60, 64 54 C 60 50, 54 47, 50 43 C 46 39, 43 33, 45 24 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M73.0,54.0 a7.0,7.0 0 1,0 14.0,0 a7.0,7.0 0 1,0 -14.0,0" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M40.6 39 L 71 35.5 L 71.5 42.5 L 40.8 45 Z" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M71 37 C 78 39, 83 44, 86 51 M71 41 C 76 46, 78 52, 77 58" />
+    </group>
+</vector>
