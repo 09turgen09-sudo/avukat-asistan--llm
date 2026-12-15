@@ -14,7 +14,7 @@ err() { echo "::error title=$1::$2"; fail=1; }
 # 1) Birleştirilmiş manifest: izinler ve arka plan bileşenleri
 perms=$(grep -o 'uses-permission[^>]*android:name="[^"]*"' "$MAN" | sed 's/.*name="//;s/"$//' | sort -u | tr '\n' ' ')
 note "İzinler" "$perms"
-comps=$(grep -oE '<(service|receiver|provider)[^>]*android:name="[^"]*"' "$MAN" | sed -E 's/<(service|receiver|provider).*name="([^"]*)"/\1:\2/' | sort -u | tr '\n' ' ')
+comps=$(tr '\n' ' ' < "$MAN" | grep -oE '<(service|receiver|provider)[^>]*android:name="[^"]*"' | sed -E 's/<(service|receiver|provider).*name="([^"]*)"/\1:\2/' | sort -u | tr '\n' ' ')
 note "Arka plan bileşenleri" "${comps:-yok}"
 for bad in com.google.android.datatransport com.google.firebase.analytics crashlytics com.google.android.gms.measurement \
            com.google.android.gms.ads android.permission.ACCESS_FINE_LOCATION android.permission.READ_CONTACTS \
@@ -34,6 +34,8 @@ for bad in firebase-analytics firebase-crashlytics play-services-measurement pla
   if echo "$deps" | grep -q ":$bad"; then err "Yasak kütüphane" "$bad"; fi
 done
 note "Google/Firebase kütüphaneleri" "$(echo "$deps" | grep -E 'google|firebase' | sed -E 's/:[^:]*$//' | sort -u | tr '\n' ' ')"
+
+note "WorkManager'ı getiren" "$(./gradlew -q :app:dependencyInsight --dependency androidx.work:work-runtime --configuration releaseRuntimeClasspath --no-daemon 2>/dev/null | grep -E '^[+\\| ]*--- ' | grep -v androidx.work | head -5 | tr '\n' ' ')"
 
 # 3) APK içindeki sabit internet adresleri (bilgi amaçlı: kodda adres bulunması bağlanıldığı anlamına gelmez)
 tmp=$(mktemp -d)
