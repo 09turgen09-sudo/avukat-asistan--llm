@@ -50,7 +50,7 @@ app/                        (Android, Jetpack Compose)
   security/  SecureStore (Android Keystore)
   ui/        AppViewModel, ekranlar
 ```
-Bağımlılıklar: LiteRT-LM 0.20.2, pdfbox-android 2.0.27.0, ML Kit text-recognition 16.0.1 (gömülü model), AndroidX/Compose. Hedef Android 9+ (minSdk 28), yalnızca arm64.
+Bağımlılıklar: LiteRT-LM 0.20.1, pdfbox-android 2.0.27.0, ML Kit text-recognition 16.0.1 (gömülü model), AndroidX/Compose. Hedef Android 9+ (minSdk 28), yalnızca arm64.
 
 ## Bilinen sınırlar / sonraki adımlar
 - **Telefonda gerçek deneme yapılmadı** (bulut ortamında telefon yok). APK GitHub'da derleniyor; A33'te açılış, OCR ve model hızı Adım 4'te denenecek.
