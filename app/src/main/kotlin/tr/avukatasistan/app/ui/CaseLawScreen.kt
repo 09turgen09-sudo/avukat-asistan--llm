@@ -1,19 +1,19 @@
 package tr.avukatasistan.app.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,61 +27,68 @@ import androidx.compose.ui.unit.dp
 
 private val MAHKEMELER = listOf("hepsi" to "Hepsi", "yargitay" to "Yargıtay", "danistay" to "Danıştay", "istinaf" to "İstinaf", "yerel" to "Yerel")
 
+/** İçtihat araması: yalnızca kullanıcının kendi Kendi Yargı sunucusuna, kişisel veri denetiminden geçmiş sorgu. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CaseLawScreen(st: UiState, vm: AppViewModel) {
     val context = LocalContext.current
     val busy = st.busy != null
-    if (st.serverUrl.isBlank()) {
-        Section("Sunucu tanımlı değil") {
-            Text("İçtihat araması yalnızca sizin Kendi Yargı sunucunuza yapılır. Önce Ayarlar'dan adresini girin.")
-            Button(onClick = { vm.go(Screen.SETTINGS) }) { Text("Ayarlar") }
-        }
-        return
-    }
-    st.decisionText?.let { text ->
-        Section("Karar metni") {
-            Row {
-                OutlinedButton(onClick = vm::closeDecision) { Text("Listeye dön") }
-                TextButton(onClick = { copyToClipboard(context, "Karar", text) }) { Text("Kopyala") }
+    Column(Modifier.fillMaxSize()) {
+        val decision = st.decisionText
+        if (decision != null) {
+            ScreenHeader("Karar metni", null, onBack = vm::closeDecision) {
+                androidx.compose.material3.TextButton(onClick = { copyToClipboard(context, "Karar", decision) }) { Text("Kopyala") }
             }
-            Text(text, style = MaterialTheme.typography.bodySmall)
+            ScreenColumn {
+                AppCard { Text(decision, style = MaterialTheme.typography.bodyMedium) }
+            }
+            return@Column
         }
-        return
-    }
-    var q by rememberSaveable { mutableStateOf("") }
-    var mahkeme by rememberSaveable { mutableStateOf("hepsi") }
-    val problem = remember(q, st.session.vault.size) { if (q.isBlank()) null else vm.checkQuery(q) }
+        ScreenHeader("İçtihat ara", "Yalnızca sizin Kendi Yargı sunucunuza · HTTPS")
+        ScreenColumn {
+            if (st.serverUrl.isBlank()) {
+                Notice("İçtihat araması yalnızca sizin Kendi Yargı sunucunuza yapılır. Önce Ayarlar'dan adresini girin.", Ton.BILGI) {
+                    SecondaryButton("Ayarlar", { vm.go(Screen.SETTINGS) })
+                }
+                return@ScreenColumn
+            }
+            var q by rememberSaveable { mutableStateOf("") }
+            var mahkeme by rememberSaveable { mutableStateOf("hepsi") }
+            val problem = remember(q, st.session.vault.size) { if (q.isBlank()) null else vm.checkQuery(q) }
 
-    Section("Sorgu") {
-        Text("Sorguya isim, T.C. no, adres, dosya numarası yazmayın. Telefon her sorguyu göndermeden önce denetler; kişisel veri görürse göndermez.")
-        OutlinedTextField(
-            value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Ör. \"kira tespiti\" AND \"hak ve nesafet\"") },
-        )
-        MAHKEMELER.chunked(3).forEach { row ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                row.forEach { (k, ad) ->
-                    Row(Modifier.selectable(selected = mahkeme == k, onClick = { mahkeme = k }), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = mahkeme == k, onClick = { mahkeme = k })
-                        Text(ad)
+            OutlinedTextField(
+                value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text("Ör. \"kira tespiti\" AND \"hak ve nesafet\"") },
+                leadingIcon = { Icon(Ikon.Ara, null, Modifier.size(20.dp)) }, shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Renk.Yuzey, focusedContainerColor = Renk.Yuzey),
+            )
+            when {
+                q.isBlank() -> Text("Sorguya isim, T.C. no, adres, dosya numarası yazmayın. Telefon her sorguyu göndermeden önce denetler.", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                problem != null -> Notice("Gönderilemez: $problem", Ton.TEHLIKE)
+                else -> Notice("Sorgu temiz: kişisel veri yok, gönderilebilir", Ton.IYI)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MAHKEMELER.forEach { (k, ad) -> ChoiceChip(ad, mahkeme == k) { mahkeme = k } }
+            }
+            PrimaryButton("Ara", { vm.search(q, mahkeme) }, Modifier.fillMaxWidth(), enabled = !busy && q.isNotBlank() && problem == null, icon = Ikon.Ara)
+
+            st.search?.let { r ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sonuçlar", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text("${r.toplam} karar · ilk ${r.kararlar.size}", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                }
+                r.kararlar.forEach { k ->
+                    AppCard(onClick = { if (!busy) vm.openDecision(k.documentId) }) {
+                        Row {
+                            Text(k.daire, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Text(k.tarih, style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                        }
+                        Text("E. ${k.esasNo} · K. ${k.kararNo} · ${k.tur}", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                        Text("Metni aç ›", style = MaterialTheme.typography.bodyMedium, color = Renk.Lacivert)
                     }
                 }
             }
-        }
-        problem?.let { WarningBox("Gönderilemez: $it") }
-        Button(onClick = { vm.search(q, mahkeme) }, enabled = !busy && q.isNotBlank() && problem == null) { Text("Ara") }
-        Text("Sunucu: ${st.serverUrl}", style = MaterialTheme.typography.bodySmall)
-    }
-    st.search?.let { r ->
-        Section("Sonuçlar (${r.toplam} karar; ilk ${r.kararlar.size})") {
-            r.kararlar.forEach { k ->
-                Card(Modifier.fillMaxWidth().clickable(enabled = !busy) { vm.openDecision(k.documentId) }) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text("${k.daire} · ${k.tarih}", style = MaterialTheme.typography.titleSmall)
-                        Text("E. ${k.esasNo}  K. ${k.kararNo}  (${k.tur})", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
+            Text("Sunucu: ${st.serverUrl}", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
         }
     }
 }

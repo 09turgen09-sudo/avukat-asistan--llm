@@ -1,0 +1,166 @@
+package tr.avukatasistan.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+
+private val HazirSorular = listOf(
+    "Süreleri ve son günleri çıkar",
+    "Tarafların iddialarını karşılaştır",
+    "Eksik belge ve delilleri say",
+    "Müvekkile sade dille anlat",
+    "Kararın gerekçesini madde madde yaz",
+)
+
+/** Telefondaki modelle sohbet. İnternet kullanmaz; soru modele gitmeden maskelenir. */
+@Composable
+fun ChatScreen(st: UiState, vm: AppViewModel) {
+    val context = LocalContext.current
+    val busy = st.busy != null
+    val s = st.session
+    var useDoc by rememberSaveable { mutableStateOf(true) }
+    var input by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val count = st.chat.size + (if (st.chatStreaming != null) 1 else 0)
+    LaunchedEffect(count, st.chatStreaming?.length) { if (count > 0) listState.animateScrollToItem(count - 1) }
+
+    fun send(text: String) {
+        if (text.isBlank() || busy) return
+        vm.chatSend(text, useDoc)
+        input = ""
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Sohbet", "Gemma 4 · telefonda · internetsiz") {
+            if (st.chat.isNotEmpty()) IconButton(onClick = vm::chatClear, enabled = !busy) { Icon(Ikon.Arti, "Yeni sohbet", tint = Renk.Murekkep) }
+        }
+        Surface(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(12.dp), color = Renk.Yuzey,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Renk.Cizgi),
+        ) {
+            Row(Modifier.padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ikon.Dosya, null, Modifier.size(16.dp), tint = Renk.Lacivert)
+                Text(
+                    if (!s.hasDocument) "Bağlam: açık belge yok" else if (useDoc) "Bağlam: ${s.docName} (maskeli${if (s.summaryMasked.isNotBlank()) " özet" else ""})" else "Bağlam: belge kullanılmıyor",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 12.dp), maxLines = 1,
+                )
+                if (s.hasDocument) Switch(checked = useDoc, onCheckedChange = { useDoc = it })
+            }
+        }
+
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(), state = listState,
+            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (st.chat.isEmpty() && st.chatStreaming == null) item {
+                Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Ikon.Sohbet, null, Modifier.size(36.dp), tint = Renk.Lacivert)
+                    Text("Gemma'ya dosya hakkında soru sorun", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Sorunuzdaki isimler modele gitmeden etiketlenir; cevapta gerçek hâlini görürsünüz. Sohbet telefonda kalır ve uygulama kapanınca silinir.",
+                        style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
+                    )
+                }
+            }
+            items(st.chat) { m ->
+                val text = vm.unmask(m.masked)
+                if (m.fromUser) UserBubble(text)
+                else ModelBubble(text) {
+                    TextButton(onClick = { copyToClipboard(context, "Cevap", text) }) { Text("Kopyala") }
+                    TextButton(onClick = {
+                        vm.checkedForShare(m.masked)?.let { shareText(context, "Claude'a sor", it) }
+                    }) { Text("Claude'a sor (maskeli)") }
+                }
+            }
+            st.chatStreaming?.let { partial ->
+                item {
+                    ModelBubble(partial.ifBlank { "Düşünüyor…" }) {
+                        Text("Yazıyor…", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk, modifier = Modifier.padding(start = 12.dp))
+                        TextButton(onClick = vm::cancel) { Text("Durdur", color = Renk.Kirmizi) }
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = Renk.Cizgi)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(HazirSorular) { q -> ChoiceChip(q, false) { send(q) } }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                placeholder = { Text("Gemma'ya sorun…") }, maxLines = 5, shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Renk.Yuzey, focusedContainerColor = Renk.Yuzey),
+            )
+            FilledIconButton(
+                onClick = { send(input) }, enabled = input.isNotBlank() && !busy, modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Renk.Lacivert, contentColor = Color.White),
+            ) { Icon(Ikon.Gonder, "Gönder", Modifier.size(20.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun UserBubble(text: String) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Text(
+            text, color = Color.White, style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.widthIn(max = 300.dp)
+                .background(Renk.Lacivert, RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun ModelBubble(text: String, actions: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        Surface(
+            shape = RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp), color = Renk.Yuzey,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Renk.Cizgi), modifier = Modifier.widthIn(max = 330.dp),
+        ) {
+            Column {
+                Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp))
+                HorizontalDivider(color = Renk.Cizgi, modifier = Modifier.padding(horizontal = 8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) { actions() }
+            }
+        }
+    }
+}
