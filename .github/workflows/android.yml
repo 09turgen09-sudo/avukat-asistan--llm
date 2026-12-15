@@ -27,7 +27,11 @@ jobs:
       - name: Hata özeti
         if: failure()
         run: |
-          cat test.log build.log 2>/dev/null | grep -E "^e: |error:|FAILED|What went wrong|Could not (find|resolve)|> " | head -40 | while IFS= read -r l; do echo "::error::${l//::/ }"; done
+          # GitHub adım başına en fazla 10 annotation gösterir; satırlar birkaç annotation'da toplanır.
+          cat test.log build.log 2>/dev/null | grep -vE "^> Task .*(UP-TO-DATE|SKIPPED|NO-SOURCE)$|^> Task [^ ]+$" \
+            | grep -E "^e: |error:|FAILED|went wrong|Could not|Failed|Unresolved|> " | head -120 > errs.txt || true
+          split -l 12 errs.txt part_
+          for f in part_*; do msg=$(sed 's/%/%25/g' "$f" | sed ':a;N;$!ba;s/\n/%0A/g'); echo "::error::$msg"; done
       - uses: actions/upload-artifact@v5
         with:
           name: avukat-asistan-apk
