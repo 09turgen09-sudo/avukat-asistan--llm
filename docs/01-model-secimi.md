@@ -17,7 +17,7 @@ Tarih: 15 Aralık 2026 · Durum: Öneri (kullanıcı onayı bekleniyor) · Rev. 
 | **Çalıştırıcı** | **LiteRT-LM**; A33'te GPU (Mali-G68) ve CPU ölçülüp hızlı olan seçilecek |
 | **E4B** | **Kullanılmayacak** (A33 6 GB; bellek sınırda) |
 | **İkinci çalıştırıcı (opsiyonel)** | llama.cpp (GGUF) – Türkçe/hukuk ince ayarlı modelleri denemek için |
-| **Uzun/ağır işler** | Hibrit seçenek: maskelenmiş metin kullanıcının **kendi sunucusunda** çalışan açık modele gönderilebilir (kullanıcı kararı) |
+| **Uzun/ağır işler** | **Her şey telefonda** (kullanıcı kararı, 15.12.2026). Hiçbir LLM işi için metin cihazdan çıkmaz |
 | **Maskeleme** | LLM'e güvenilmez: önce kural tabanlı (regex + sözlük) maskeleme cihazda, LLM yalnızca ikinci kontrol (Adım 2) |
 
 ## Galaxy A33 5G ile M31s karşılaştırması
@@ -47,7 +47,9 @@ Tahmin dayanağı: Exynos 2200'lü Galaxy S23 FE'de llama.cpp ile Gemma 4 E2B ~1
 - **Daha küçük model?** 1B sınıfı modeller (Gemma 3 1B, Qwen3.5-0.8B) 2–3 kat hızlı olur ama Türkçe hukuk metninde kalite belirgin düşer. Hukuki iş için önerilmez; yalnızca "hızlı mod" (ör. belge türü sınıflandırma) için değerlendirilebilir.
 - **Sonuç:** M31s'te E2B ile her şey cihazda yapılabilir, ama **yavaş**. Kısa işler (maskeleme kontrolü, kısa özet, şablon doldurma) için uygun; uzun özet ve tam dilekçe üretimi için bekleme 1–3 dk.
 
-## Hibrit seçenek (kullanıcı kararı bekliyor)
+## Hibrit seçenek (değerlendirildi, kullanıcı tarafından reddedildi)
+Kullanıcı kararı: **tüm LLM işleri telefonda** yapılacak; uzun özet ve dilekçe için 1–2 dk bekleme kabul edildi. Kendi Yargı MCP bağlantısı yalnızca içtihat/mevzuat araması için (maskelenmiş sorgu ile) kullanılacak. Aşağıdaki seçenek kayıt için duruyor:
+
 Kullanıcı kendi sunucusuna bağlantıya izin veriyor. Bu durumda:
 1. Belge telefonda açılır, **maskeleme her zaman telefonda** yapılır (kural tabanlı, hızlı, LLM'siz çalışabilir).
 2. Kısa işler telefondaki E2B ile yapılır.
