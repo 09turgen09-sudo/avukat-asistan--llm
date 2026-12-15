@@ -557,6 +557,7 @@ def main():
     write_scanned_pdf(docs[3], docs[3].ad + ".pdf")
     write_docx(docs[4], docs[4].ad + ".docx")
     write_pdf(docs[5], docs[5].ad + ".pdf")
+    write_docx(docs[6], docs[6].ad + ".docx")
     for d in docs:
         print(f"{d.ad}: {len(d.text)} karakter, {sum(1 for t, _ in d.expect if t != 'KORU')} hassas değer", file=sys.stderr)
 

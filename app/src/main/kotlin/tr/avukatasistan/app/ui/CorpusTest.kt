@@ -108,7 +108,7 @@ class CorpusTest(private val context: Context) {
             line("  modele giden istem sayısı: ${prompts.size}")
             val promptLeak = MaskAudit().audit(prompts.joinToString("\n"), longExpected)
             line("  modele giden istemlerde açık veri: ${if (promptLeak.leaks.isEmpty()) "YOK ✓" else promptLeak.leaks.joinToString { it.expected.value }}")
-            line("  uydurma etiket: ${PlaceholderCheck.unknown(summary, lv).ifEmpty { listOf("yok ✓") }.joinToString()}")
+            line("  uydurma etiket/boşluk: ${PlaceholderCheck.problems(summary, lv).ifEmpty { listOf("yok ✓") }.joinToString()}")
             line("  özetin maskeli hâli:")
             summary.lines().forEach { line("    $it") }
 

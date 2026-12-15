@@ -94,4 +94,15 @@ class PetitionDrafterWarningsTest {
         assertTrue(prompt.contains("yapı ruhsatı"), "Şirket adının parçası sıradan kelimeyi maskelememeli")
         assertFalse(prompt.contains("Deniz Yapı"))
     }
+
+    @Test fun unnumberedClosingIsNotRenumbered() {
+        val out = Repetition.dedupe("Yukarıda arz ve izah edilen nedenlerle;\n1. Tapunun iptaline,\n2. Yargılama giderlerinin davalıya yükletilmesine karar verilmesini talep ederiz.")
+        assertTrue(out.startsWith("Yukarıda arz ve izah edilen nedenlerle;\n1. Tapunun iptaline,"), out)
+    }
+
+    @Test fun inventedBlanksAreReported() {
+        val v = tr.avukatasistan.mask.MaskingEngine().mask("Davacı Ahmet Yılmaz").vault
+        val p = tr.avukatasistan.workflow.PlaceholderCheck.problems("[KISI_1] 12.1. [Yıl] tarihinde vefat etti. [KISI_7] geldi.", v)
+        assertEquals(listOf("[KISI_7]", "[Yıl]"), p)
+    }
 }

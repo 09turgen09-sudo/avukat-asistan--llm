@@ -184,9 +184,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val summary = Summarizer(m).summarize(s.maskedText, style) { p ->
             setBusy(Busy(p.label, p.step, p.total, s.vault.unmask(p.partial), cancellable = true))
         }
-        val unknown = PlaceholderCheck.unknown(summary, s.vault)
+        val unknown = PlaceholderCheck.problems(summary, s.vault)
         setSession(s.copy(summaryMasked = summary), null)
-        if (unknown.isNotEmpty()) msg("Dikkat: özette kasada olmayan etiketler var (${unknown.joinToString()}). Bu yerleri belgeyle karşılaştırın.")
+        if (unknown.isNotEmpty()) msg("Dikkat: özette belgede karşılığı olmayan etiket ya da boşluklar var (${unknown.joinToString()}). Bu yerleri belgeyle karşılaştırın.")
     }
 
     private fun mask(text: String, extraNames: String, vault: MaskingVault): MaskResult {

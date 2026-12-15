@@ -72,4 +72,11 @@ object PlaceholderCheck {
         val known = vault.entries().keys
         return MaskingVault.PLACEHOLDER.findAll(text).map { it.value }.filter { it !in known }.distinct().toList()
     }
+
+    /** Modelin açtığı boşluklar ("[Yıl]", "[Tarih]"): köşeli parantezli ama etiket olmayan ifadeler. */
+    fun blanks(text: String): List<String> =
+        Regex("\\[([^\\]\\n]{1,40})]").findAll(text).map { it.value }.filterNot { MaskingVault.PLACEHOLDER.matches(it) }.distinct().toList()
+
+    /** [unknown] ve [blanks] birlikte: kullanıcıya gösterilecek tek uyarı listesi. */
+    fun problems(text: String, vault: MaskingVault): List<String> = (unknown(text, vault) + blanks(text)).distinct()
 }

@@ -14,7 +14,7 @@ Hiçbir ad, numara ya da adres gerçek değildir; kimlik/IBAN/vergi numaraları 
 | 04 | Noter ihtarnamesi | **Taranmış** PDF (görüntü, metin katmanı yok) | Telefonda OCR ile okuma, VKN, IBAN satır sonunda bölünmüş |
 | 05 | Kira tahliye | DOCX | Aynı soyadlı kardeşler, "Meltem Hanım", "Tolga Bey", boşluklu TCKN |
 | 06 | Trafik kazası bilirkişi raporu | PDF | Şasi no, poliçe no, "sürücü …" |
-| 07 | Boşanma ve velayet | yalnızca metin | **Kör ölçüm**: tüm düzeltmelerden sonra yazıldı |
+| 07 | Boşanma ve velayet | DOCX | **Kör ölçüm**: tüm düzeltmelerden sonra yazıldı |
 
 Her belgenin yanında `*.beklenen.tsv` var: maskelenmesi gereken her değer ve **açık kalması gereken** ifadeler
 (mahkeme adı, tutar, kanun maddesi). Belgeleri yeniden üretmek için: `python3 tools/sahte-belgeler/uret.py`.
@@ -71,7 +71,20 @@ numaralarda boşluk/nokta farkı gözetilmeden).
 Başlatma: test belgeleri `Android/data/tr.avukatasistan.app/files/test-corpus/` klasörüne kopyalanır, sonra
 `adb shell am start -n tr.avukatasistan.app/.MainActivity --ez korpusTest true`. Rapor: `files/korpus-test.txt`.
 
-_Sonuçlar telefon testinden sonra eklenecek._
+İlk çalıştırma (15 Aralık 2026, commit bcd0424; o sırada 07 yalnızca metindi, 6 belge denendi):
+
+| Ölçüm | Sonuç |
+|---|---|
+| Maskeleme (PDF, DOCX, taranmış PDF → OCR) | 179 değer, **0 kaçak**, 0 gereksiz maske |
+| Taranmış PDF okuma (OCR, 1 sayfa) | 2,0 sn, OCR sonrası da sızıntı yok (bir harf farkı da sızıntı sayıldı) |
+| Uzun belge (14.728 karakter → 3 parça) kısa özeti | 413 sn (~7 dk), modele giden 4 istemde açık veri yok |
+| Dilekçe taslağı (davalı anlatımda yok) | 53 sn; davalı açıklamalarda anıldı, tutar doğru, istemde açık veri yok |
+| Ağ trafiği (tüm test boyunca) | **0 bayt gönderildi, 0 bayt alındı** |
+| En yüksek bellek | ~2,2 GB; çökme ya da donma yok |
+
+Bulunan ve düzeltilen: özette model bir tarihi "12.1. [Yıl]" diye boşluklu yazdı. İstemlere "tarihleri aynen yaz,
+[Yıl] gibi boşluk açma" kuralı eklendi; uygulama artık bu tür boşlukları da uyarı olarak gösteriyor. Ayrıca SONUÇ
+bölümünde "Yukarıda arz ve izah edilen nedenlerle;" satırına yanlışlıkla numara verilmesi düzeltildi.
 
 ## Açık kalanlar
 - UDF: gerçek bir UYAP dosyasıyla denenmedi (kullanıcı örnek verince).

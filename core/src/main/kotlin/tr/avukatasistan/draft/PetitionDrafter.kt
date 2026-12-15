@@ -173,17 +173,21 @@ object Repetition {
         val paras = splitParagraphs(text)
         val kept = mutableListOf<String>()
         val seen = mutableListOf<Set<String>>()
+        // Yalnızca bütün paragraflar numaralıysa yeniden numaralanır; aksi hâlde metnin kendi biçimi korunur
+        // (ör. SONUÇ bölümündeki "Yukarıda arz ve izah edilen nedenlerle;" satırına numara eklenmez).
+        val allNumbered = paras.all { numbered.containsMatchIn(it) }
         for (p in paras) {
             val body = dedupeSentences(numbered.replaceFirst(p, "").trim())
             if (body.isBlank()) continue
             val w = words(body)
             if (w.isNotEmpty() && seen.any { similar(it, w) }) continue
             seen += w
-            kept += body
+            kept += if (allNumbered) body else p.substring(0, p.length - p.trimStart().length) + numberPrefix(p) + body
         }
-        val isNumbered = paras.count { numbered.containsMatchIn(it) } >= maxOf(1, paras.size / 2)
-        return if (isNumbered) kept.mapIndexed { i, b -> "${i + 1}. $b" }.joinToString("\n") else kept.joinToString("\n")
+        return if (allNumbered) kept.mapIndexed { i, b -> "${i + 1}. $b" }.joinToString("\n") else kept.joinToString("\n")
     }
+
+    private fun numberPrefix(p: String) = numbered.find(p)?.takeIf { it.range.first == 0 }?.value?.trimStart().orEmpty()
 
     private fun splitParagraphs(text: String): List<String> {
         val lines = text.lines()
