@@ -39,6 +39,7 @@ data class PetitionTemplate(
 ) : HukukiUrun {
     override val kol: YargiKolu get() = urun.kol
     override val skill: String get() = urun.skill
+    override val anaUrun: Urun get() = urun
 }
 
 object PetitionTemplates {
