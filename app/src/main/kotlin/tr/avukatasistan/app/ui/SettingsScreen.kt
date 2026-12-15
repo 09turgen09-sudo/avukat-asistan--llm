@@ -61,6 +61,12 @@ fun SettingsScreen(st: UiState, vm: AppViewModel) {
         Button(onClick = { vm.saveServer(url, token.ifBlank { null }); token = "" }, enabled = !busy) { Text("Kaydet") }
     }
 
+    Section("Öz test") {
+        Text("Uygulamanın içindeki uydurma örnek dilekçeyle aç → maskele → özetle → dilekçe akışını dener ve süreleri ölçer (birkaç dakika).", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = vm::selfTest, enabled = !busy && st.modelPath != null) { Text("Öz testi çalıştır") }
+        st.selfTestReport?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+
     Section("Gizlilik") {
         Text(
             "• Belgeler, özetler ve dilekçeler telefondan çıkmaz.\n• Kasa ve oturum, telefonun güvenli donanımındaki anahtarla şifreli.\n• Bulut yedeği, ekran görüntüsü ve analitik kapalı.",

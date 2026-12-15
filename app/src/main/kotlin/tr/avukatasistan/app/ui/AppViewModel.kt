@@ -55,6 +55,7 @@ data class UiState(
     val serverTokenSet: Boolean = false,
     val search: AramaSonucu? = null,
     val decisionText: String? = null,
+    val selfTestReport: String? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -266,6 +267,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeDecision() = _state.update { it.copy(decisionText = null) }
+
+    // ---------- Öz test (uydurma örnek dilekçeyle) ----------
+
+    fun selfTest() = launchTask("Öz test", cancellable = true) {
+        val report = SelfTest(getApplication()).run({ ensureModel() }) { s -> setBusy(Busy("Öz test: $s", cancellable = true)) }
+        _state.update { it.copy(selfTestReport = report) }
+    }
 
     // ---------- Genel ----------
 
