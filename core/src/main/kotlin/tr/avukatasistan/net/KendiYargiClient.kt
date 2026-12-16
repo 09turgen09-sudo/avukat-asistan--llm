@@ -83,13 +83,23 @@ class KendiYargiClient(
      * (Yargıtay onamalarında sık) alt derece kararının aktarımı da eklenir. Kimlik yine yalnızca sunucudan gelmiş olabilir.
      */
     @Synchronized
-    fun kararKaynagi(k: KararOzet, azamiKarakter: Int = 1800): IctihatKaynagi {
+    fun kararKaynagi(k: KararOzet, azamiKarakter: Int = 1800, odak: String? = null): IctihatKaynagi {
         require(k.documentId in seenIds && k.documentId.all { it.isLetterOrDigit() || it == '-' }) { "Bilinmeyen karar kimliği" }
         fun bolum(b: String, azami: Int) = KaynakMetni.karar(
             callTool("karar_getir", mapOf("document_id" to k.documentId, "bolum" to b, "azami_karakter" to azami)),
         )
         val gerekce = bolum("gerekce", azamiKarakter)
         var metin = gerekce
+        // Uzun gerekçede asıl hüküm sonlarda kalabiliyor (telefon testi: "ihbar tazminatına hak kazanması mümkün olmaz"
+        // cümlesi gerekçenin %66'sındaydı). Odak verilmişse o ifadelerin geçtiği pasajlar alınır.
+        if (!odak.isNullOrBlank() && gerekce.length >= azamiKarakter - 50) {
+            val leaks = guard.check(operatorsuz(odak))
+            if (leaks.isNotEmpty()) throw BlockedQueryException("Odak ifadesi cihazdan çıkamaz", leaks)
+            val pasaj = KaynakMetni.karar(
+                callTool("karar_getir", mapOf("document_id" to k.documentId, "aranan" to odak, "azami_karakter" to azamiKarakter)),
+            )
+            if (pasaj.isNotBlank()) metin = (gerekce.take(500).trimEnd() + " …\n" + pasaj).take(azamiKarakter)
+        }
         if (KaynakMetni.kalipGerekce(gerekce)) {
             // Onama kararında asıl gerekçe alt derece kararının aktarımındadır; kalıp cümleler yer kaplamasın.
             val ozet = KaynakMetni.kalipsiz(gerekce)
