@@ -98,7 +98,7 @@ fun SettingsScreen(st: UiState, vm: AppViewModel) {
                 if (silOnay) androidx.compose.material3.AlertDialog(
                     onDismissRequest = { silOnay = false },
                     title = { Text("Tüm veriler silinsin mi?") },
-                    text = { Text("Açık belge, özetler, sohbet, kasa (gerçek isimler) ve Kendi Yargı sunucu ayarı kalıcı olarak silinir. Model dosyası kalır. Geri alınamaz.") },
+                    text = { Text("Açık belge, özetler, sohbet, kasa (gerçek isimler), seri davalar ve Kendi Yargı sunucu ayarı kalıcı olarak silinir. Model dosyası kalır. Geri alınamaz.") },
                     confirmButton = {
                         androidx.compose.material3.TextButton(onClick = { silOnay = false; vm.wipeEverything() }) { Text("Sil", color = Renk.Kirmizi) }
                     },
