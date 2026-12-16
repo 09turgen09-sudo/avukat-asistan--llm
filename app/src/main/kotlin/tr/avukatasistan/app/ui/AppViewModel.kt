@@ -211,7 +211,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         s.vault.clear()
         val vault = MaskingVault()
         val result = mask(s.originalText, extraNames, vault)
-        setSession(s.copy(extraNames = extraNames, maskedText = result.maskedText, summaryMasked = "", devirNotu = "", vault = vault), result)
+        setSession(s.copy(extraNames = extraNames, maskedText = result.maskedText, summaryMasked = "", bolumOzetleri = emptyList(), devirNotu = "", vault = vault), result)
         _state.update { it.copy(devir = null, chat = emptyList(), chatStreaming = null) } // etiketler yeniden numaralandı: eski sohbet yanlış isim gösterirdi
     }
 
@@ -229,11 +229,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun summarize(style: SummaryStyle) = launchTask("Özetleniyor", cancellable = true) {
         val s = _state.value.session
         val m = ensureModel()
-        val summary = Summarizer(m).summarize(s.maskedText, style) { p ->
+        val sonuc = Summarizer(m).summarizeWithSections(s.maskedText, style) { p ->
             setBusy(Busy(p.label, p.step, p.total, s.vault.unmask(p.partial), cancellable = true))
         }
-        val unknown = PlaceholderCheck.problems(summary, s.vault)
-        setSession(s.copy(summaryMasked = summary), null)
+        val summary = sonuc.ozet
+        val unknown = PlaceholderCheck.problems(summary + "\n" + sonuc.bolumler.joinToString("\n") { it.ozet }, s.vault)
+        setSession(s.copy(summaryMasked = summary, bolumOzetleri = sonuc.bolumler), null)
         if (unknown.isNotEmpty()) msg("Dikkat: özette belgede karşılığı olmayan etiket ya da boşluklar var (${unknown.joinToString()}). Bu yerleri belgeyle karşılaştırın.")
     }
 

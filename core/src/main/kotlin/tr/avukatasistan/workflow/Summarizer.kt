@@ -16,6 +16,15 @@ enum class SummaryStyle(val ad: String) {
 data class Progress(val step: Int, val total: Int, val label: String, val partial: String = "")
 
 /**
+ * Uzun belgede bir bölümün özeti. Birleştirilmiş özet ayrıntı kaybedebildiği için bölüm özetleri de saklanır ve
+ * gösterilir. [bas] bölümün ilk sözcükleridir (maskeli): avukat bölümün belgenin neresi olduğunu görsün diye.
+ */
+data class BolumOzeti(val bas: String, val ozet: String)
+
+/** Özet ve (belge birden çok bölüme ayrıldıysa) bölüm özetleri. Tek bölümlü belgede [bolumler] boştur. */
+data class OzetSonucu(val ozet: String, val bolumler: List<BolumOzeti>)
+
+/**
  * Maskelenmiş metni cihazdaki modelle özetler.
  *
  * Metin 4.096 token bağlamına sığmazsa parçalara bölünür: önce her parça ayrı özetlenir (map),
@@ -32,14 +41,22 @@ class Summarizer(
         maskedText: String,
         style: SummaryStyle = SummaryStyle.DETAYLI,
         onProgress: (Progress) -> Unit = {},
-    ): String {
+    ): String = summarizeWithSections(maskedText, style, onProgress).ozet
+
+    /** Özetle birlikte bölüm özetlerini de döndürür (ek model çağrısı yoktur; bölüm özetleri zaten üretiliyor). */
+    fun summarizeWithSections(
+        maskedText: String,
+        style: SummaryStyle = SummaryStyle.DETAYLI,
+        onProgress: (Progress) -> Unit = {},
+    ): OzetSonucu {
         val chunks = chunker.chunk(maskedText).filter { it.isNotBlank() }
         require(chunks.isNotEmpty()) { "Özetlenecek metin boş" }
         if (chunks.size == 1) {
             onProgress(Progress(1, 1, "Özet yazılıyor"))
-            return llm.generate(Prompts.summary(chunks[0], style), outTokens(style)) {
+            val ozet = llm.generate(Prompts.summary(chunks[0], style), outTokens(style)) {
                 onProgress(Progress(1, 1, "Özet yazılıyor", it))
             }.trim()
+            return OzetSonucu(ozet, emptyList())
         }
         val total = chunks.size + 1
         val partials = chunks.mapIndexed { i, c ->
@@ -49,7 +66,14 @@ class Summarizer(
                 onProgress(Progress(i + 1, total, label, it))
             }.trim()
         }
-        return reduce(partials, style, total, onProgress, depth = 0)
+        val bolumler = chunks.zip(partials) { c, p -> BolumOzeti(bas(c), p) }
+        return OzetSonucu(reduce(partials, style, total, onProgress, depth = 0), bolumler)
+    }
+
+    /** Bölümün ilk ~12 sözcüğü (satır sonları boşluğa çevrilir). */
+    private fun bas(chunk: String): String {
+        val kelimeler = chunk.trim().split(Regex("\\s+"))
+        return kelimeler.take(12).joinToString(" ") + if (kelimeler.size > 12) " …" else ""
     }
 
     /** Devir notunun altı başlığı daha uzun çıktı ister (2400 + istem + 900 < 4096). */

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -52,7 +53,7 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
     val busy = st.busy != null
     val s = st.session
     // Model kısa özette "**kalın**" yazabiliyor; ekranda ve Word/UDF çıktısında yıldızlar görünmesin.
-    val summaryText = if (s.summaryMasked.isBlank()) "" else s.vault.unmask(s.summaryMasked).replace("**", "").replace(Regex("(?m)^\\* "), "• ")
+    val summaryText = if (s.summaryMasked.isBlank()) "" else temizOzet(s.vault.unmask(s.summaryMasked))
     var docxText by remember { mutableStateOf("") }
     val saveDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(DOCX_MIME)) { uri ->
         uri?.let { writeToUri(context, it, DocxWriter.write(docxText)) }
@@ -88,10 +89,35 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                     }
                 } else {
                     Text(summaryText, style = MaterialTheme.typography.bodyMedium)
+                    // Uzun belgede birleştirilmiş özet ayrıntı kaybedebilir; bölüm özetleri de kopyalanır ve kaydedilir.
+                    val bolumler = s.bolumOzetleri.map { b -> temizOzet(s.vault.unmask(b.bas)) to temizOzet(s.vault.unmask(b.ozet)) }
+                    val tamMetin = if (bolumler.isEmpty()) summaryText else summaryText + "\n\nBÖLÜM ÖZETLERİ (ayrıntılar)\n" +
+                        bolumler.mapIndexed { i, (bas, ozet) -> "\nBölüm ${i + 1}/${bolumler.size} (başlangıç: \"$bas\")\n$ozet" }.joinToString("\n")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryButton("Kopyala", { copyToClipboard(context, "Özet", summaryText) }, icon = Ikon.Kopyala)
-                        SecondaryButton("Word", { docxText = summaryText; saveDocx.launch("ozet.docx") }, icon = Ikon.Kaydet)
-                        SecondaryButton("UDF", { docxText = summaryText; saveUdf.launch("ozet.udf") }, icon = Ikon.Kaydet)
+                        SecondaryButton("Kopyala", { copyToClipboard(context, "Özet", tamMetin) }, icon = Ikon.Kopyala)
+                        SecondaryButton("Word", { docxText = tamMetin; saveDocx.launch("ozet.docx") }, icon = Ikon.Kaydet)
+                        SecondaryButton("UDF", { docxText = tamMetin; saveUdf.launch("ozet.udf") }, icon = Ikon.Kaydet)
+                    }
+                    if (bolumler.isNotEmpty()) {
+                        var acik by rememberSaveable(s.docName, bolumler.size) { mutableStateOf(false) }
+                        HorizontalDivider(color = Renk.Cizgi)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Bölüm özetleri (${bolumler.size})", style = MaterialTheme.typography.titleSmall)
+                                Text("Belge ${bolumler.size} bölümde okundu. Birleştirmede atlanan ayrıntılar burada.", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                            }
+                            TextButton(onClick = { acik = !acik }) { Text(if (acik) "Gizle" else "Göster") }
+                        }
+                        if (acik) bolumler.forEachIndexed { i, (bas, ozet) ->
+                            Column(
+                                Modifier.fillMaxWidth().background(Renk.Zemin, RoundedCornerShape(10.dp)).padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text("Bölüm ${i + 1}/${bolumler.size}", style = MaterialTheme.typography.titleSmall, color = Renk.Lacivert)
+                                Text("Başlangıç: \"$bas\"", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                                Text(ozet, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                 }
             }
@@ -212,3 +238,6 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
         }
     }
 }
+
+/** Model "**kalın**" ve "* madde" yazabiliyor; ekranda ve Word/UDF çıktısında yıldızlar görünmesin. */
+private fun temizOzet(t: String) = t.replace("**", "").replace(Regex("(?m)^\\* "), "• ")
