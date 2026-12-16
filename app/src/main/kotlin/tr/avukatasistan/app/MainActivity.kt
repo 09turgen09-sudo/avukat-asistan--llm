@@ -37,5 +37,11 @@ class MainActivity : ComponentActivity() {
             vm.go(tr.avukatasistan.app.ui.Screen.SETTINGS)
             vm.corpusTest(withModel = intent.getBooleanExtra("model", true))
         }
+        // Kendi Yargı kaynaklı sohbet kalite testi (senaryolar files/sohbet-testi.txt, bkz. AppViewModel.sohbetTesti):
+        // adb shell am start -n tr.avukatasistan.app/.MainActivity --ez sohbetTesti true
+        if (savedInstanceState == null && intent.getBooleanExtra("sohbetTesti", false)) {
+            vm.go(tr.avukatasistan.app.ui.Screen.CHAT)
+            vm.sohbetTesti()
+        }
     }
 }

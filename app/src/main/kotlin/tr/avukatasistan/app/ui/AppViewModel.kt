@@ -34,10 +34,16 @@ import tr.avukatasistan.mask.OutboundGuard
 import tr.avukatasistan.net.AramaSonucu
 import tr.avukatasistan.net.BlockedQueryException
 import tr.avukatasistan.net.BaglantiTesti
+import tr.avukatasistan.net.IctihatKaynagi
+import tr.avukatasistan.net.KaynakMetni
+import tr.avukatasistan.net.KararOzet
 import tr.avukatasistan.net.KendiYargiClient
+import tr.avukatasistan.net.SorguIyilestirici
 import tr.avukatasistan.net.SunucuAdresi
 import tr.avukatasistan.net.ServerConfig
+import tr.avukatasistan.workflow.CevapDenetimi
 import tr.avukatasistan.workflow.ChatPrompt
+import tr.avukatasistan.workflow.SoruBolucu
 import tr.avukatasistan.workflow.PlaceholderCheck
 import tr.avukatasistan.workflow.Summarizer
 import tr.avukatasistan.workflow.SummaryStyle
@@ -46,7 +52,14 @@ import java.util.concurrent.CancellationException
 enum class Screen { HOME, DOCUMENT, SUMMARY, CHAT, DRAFT, CASELAW, SETTINGS }
 
 /** Sohbet mesajı. Metin MASKELİ saklanır; ekranda kasa ile açılır. */
-data class ChatMsg(val fromUser: Boolean, val masked: String)
+data class ChatMsg(
+    val fromUser: Boolean,
+    val masked: String,
+    /** Cevap denetiminin uyarıları (kaynakta olmayan numara, atlanan soru…). */
+    val uyarilar: List<String> = emptyList(),
+    /** Cevap verilirken kullanılan kaynak sayısı (0 = kaynaksız). */
+    val kaynakSayisi: Int = 0,
+)
 
 enum class ModelState { NONE, NOT_LOADED, LOADING, READY, ERROR }
 
@@ -77,6 +90,10 @@ data class UiState(
     val handoffTemplateId: String? = null,
     /** Son hazırlanan Claude devir notu ve kontrol sonuçları (metin [Session.devirNotu]'nda da saklanır). */
     val devir: DevirNotu? = null,
+    /** Sohbette Gemma'ya dayanak olarak verilecek kararlar ve kanun maddeleri (yalnızca bellekte). */
+    val kaynaklar: List<IctihatKaynagi> = emptyList(),
+    /** Son aramada sunucuya gerçekten giden sorgu (daraltılmışsa kullanıcıya gösterilir). */
+    val gidenSorgu: String? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -283,7 +300,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearSession() {
         _state.value.session.vault.clear()
         store.delete(SESSION)
-        _state.update { it.copy(session = Session(), maskCounts = emptyMap(), draft = null, search = null, decisionText = null, devir = null, chat = emptyList()) }
+        _state.update { it.copy(session = Session(), maskCounts = emptyMap(), draft = null, search = null, decisionText = null, devir = null, chat = emptyList(), kaynaklar = emptyList(), gidenSorgu = null) }
         msg("Oturum silindi.")
     }
 
@@ -313,29 +330,91 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun chatSend(text: String, useDocument: Boolean) {
         if (text.isBlank()) return
-        launchTask("Gemma yazıyor", cancellable = true) {
-            val s = _state.value.session
-            val vault = s.vault
-            val maskedQ = mask(text.trim(), s.extraNames, vault).maskedText
-            val history = _state.value.chat
-            _state.update { it.copy(chat = it.chat + ChatMsg(true, maskedQ), chatStreaming = "") }
+        launchTask("Gemma yazıyor", cancellable = true) { sohbetCevabi(text, useDocument) }
+    }
+
+    /** Soruyu maskeler, kaynaklar ve belgeyle istemi kurar, cevabı üretip denetler ve sohbete ekler. */
+    private fun sohbetCevabi(text: String, useDocument: Boolean): ChatMsg {
+        val s = _state.value.session
+        val vault = s.vault
+        val maskedQ = mask(text.trim(), s.extraNames, vault).maskedText
+        val history = _state.value.chat
+        _state.update { it.copy(chat = it.chat + ChatMsg(true, maskedQ), chatStreaming = "") }
+        setBusy(Busy("Gemma yazıyor", cancellable = true))
+        try {
+            val m = ensureModel()
             setBusy(Busy("Gemma yazıyor", cancellable = true))
-            try {
-                val m = ensureModel()
-                setBusy(Busy("Gemma yazıyor", cancellable = true))
-                val context = when {
-                    !useDocument || !s.hasDocument -> ""
-                    s.summaryMasked.isNotBlank() -> s.summaryMasked
-                    else -> s.maskedText
-                }
-                val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.map { it.fromUser to it.masked }, maskedQ)
-                val answer = m.generate(prompt, 700) { partial -> _state.update { it.copy(chatStreaming = vault.unmask(partial)) } }.trim()
-                _state.update { it.copy(chat = it.chat + ChatMsg(false, answer)) }
-                if (s.hasDocument) store.put(SESSION, _state.value.session.serialize())
-            } finally {
-                _state.update { it.copy(chatStreaming = null) }
+            val context = when {
+                !useDocument || !s.hasDocument -> ""
+                s.summaryMasked.isNotBlank() -> s.summaryMasked
+                else -> s.maskedText
             }
+            // Kaynak metinleri de oturum kasasıyla maskelenir (kararlarda bazen gerçek isim kalıyor); künye maskelenmez.
+            val kaynaklar = ChatPrompt.sirala(_state.value.kaynaklar).map { k -> k.copy(metin = mask(k.metin, s.extraNames, vault).maskedText) }
+            val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.map { it.fromUser to it.masked }, maskedQ, kaynaklar)
+            val raw = m.generate(prompt, if (kaynaklar.isEmpty()) 700 else 850) { partial ->
+                _state.update { it.copy(chatStreaming = vault.unmask(partial)) }
+            }.trim()
+            val d = CevapDenetimi.denetle(raw, vault, kaynaklar, SoruBolucu.bol(maskedQ).size)
+            val cevap = ChatMsg(false, d.metin, d.uyarilar, kaynaklar.size)
+            _state.update { it.copy(chat = it.chat + cevap) }
+            if (s.hasDocument) store.put(SESSION, _state.value.session.serialize())
+            return cevap
+        } finally {
+            _state.update { it.copy(chatStreaming = null) }
         }
+    }
+
+    /**
+     * Bilgisayardan sohbet kalite testi (uydurma, kişisel veri içermeyen sorularla). Senaryolar
+     * Android/data/tr.avukatasistan.app/files/sohbet-testi.txt dosyasından okunur; bu klasöre yalnızca
+     * uygulama ve adb yazabilir. Her senaryo "###" ile ayrılır:
+     *   arama: <sorgu>        mahkeme: yargitay       karar: 2026/311 (esas no) ya da 2 (ilk 2 sonuç)
+     *   madde: 4857/24        soru: <soru>            kaynaksiz: evet (kaynak eklemeden sor)
+     * Rapor: files/sohbet-testi-rapor.txt.
+     * Başlatma: adb shell am start -n tr.avukatasistan.app/.MainActivity --ez sohbetTesti true
+     */
+    fun sohbetTesti() = launchTask("Sohbet testi", cancellable = true) {
+        val dir = getApplication<Application>().getExternalFilesDir(null) ?: throw IllegalStateException("Dosya klasörü yok")
+        val girdi = java.io.File(dir, "sohbet-testi.txt")
+        if (!girdi.exists()) throw IllegalStateException("sohbet-testi.txt bulunamadı")
+        val rapor = StringBuilder()
+        girdi.readText().split(Regex("(?m)^###.*$")).map { it.trim() }.filter { it.isNotBlank() }.forEachIndexed { i, blok ->
+            val alanlar = blok.lines().mapNotNull { l -> l.indexOf(':').takeIf { it > 0 }?.let { l.substring(0, it).trim() to l.substring(it + 1).trim() } }
+            fun hepsi(ad: String) = alanlar.filter { it.first == ad }.map { it.second }
+            fun tek(ad: String) = hepsi(ad).firstOrNull().orEmpty()
+            _state.update { it.copy(chat = emptyList(), kaynaklar = emptyList()) }
+            rapor.append("=== Senaryo ${i + 1} ===\n")
+            if (tek("kaynaksiz") != "evet") {
+                val arama = tek("arama")
+                if (arama.isNotBlank()) {
+                    val giden = SorguIyilestirici.iyilestir(arama)
+                    val r = client().kararAra(giden, tek("mahkeme").ifBlank { "hepsi" }, 1, _state.value.session.vault)
+                    rapor.append("Arama: $giden → ${r.toplam} karar\n")
+                    hepsi("karar").forEach { k ->
+                        val secilen = k.toIntOrNull()?.let { n -> r.kararlar.take(n) } ?: r.kararlar.filter { it.esasNo == k }
+                        if (secilen.isEmpty()) rapor.append("! Sonuçlarda yok: $k\n")
+                        secilen.filter { o -> _state.value.kaynaklar.none { it.kunye == KaynakMetni.kunye(o) } }
+                            .forEach { o -> val kk = client().kararKaynagi(o); _state.update { st -> st.copy(kaynaklar = st.kaynaklar + kk) } }
+                    }
+                }
+                hepsi("madde").forEach { m ->
+                    val (kn, mn) = m.split('/', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+                    val km = client().kanunMaddesi(kn, mn); _state.update { st -> st.copy(kaynaklar = st.kaynaklar + km) }
+                }
+            }
+            _state.value.kaynaklar.forEach { rapor.append("Kaynak: ${it.kunye} (${it.metin.length} karakter)\n") }
+            val soru = tek("soru")
+            rapor.append("Soru: $soru\n")
+            val t0 = System.currentTimeMillis()
+            val cevap = sohbetCevabi(soru, useDocument = false)
+            rapor.append("Süre: ${(System.currentTimeMillis() - t0) / 1000} sn\nCevap:\n${unmask(cevap.masked)}\n")
+            cevap.uyarilar.forEach { rapor.append("UYARI: $it\n") }
+            rapor.append('\n')
+            java.io.File(dir, "sohbet-testi-rapor.txt").writeText(rapor.toString())
+        }
+        _state.update { it.copy(selfTestReport = rapor.toString()) }
+        msg("Sohbet testi bitti.")
     }
 
     fun chatClear() = _state.update { it.copy(chat = emptyList(), chatStreaming = null) }
@@ -392,8 +471,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun search(q: String, mahkeme: String) = launchTask("Kendi sunucunuzda aranıyor") {
         try {
-            val r = client().kararAra(q, mahkeme, 1, _state.value.session.vault)
-            _state.update { it.copy(search = r, decisionText = null) }
+            val giden = SorguIyilestirici.iyilestir(q)
+            val r = client().kararAra(giden, mahkeme, 1, _state.value.session.vault)
+            _state.update { it.copy(search = r, decisionText = null, gidenSorgu = giden.takeIf { g -> g != q.trim() }) }
         } catch (e: BlockedQueryException) {
             msg("Sorgu GÖNDERİLMEDİ: kişisel veri içeriyor (" + e.leaks.joinToString { "${it.reason}: ${it.sample}" } + "). Sorgudan isim, numara ve adresleri çıkarın.")
         }
@@ -405,6 +485,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeDecision() = _state.update { it.copy(decisionText = null) }
+
+    // ---------- Sohbet kaynakları (Kendi Yargı → Gemma) ----------
+
+    /** Kararın gerekçesini sunucudan alıp sohbet kaynaklarına ekler. */
+    fun kaynakEkle(k: KararOzet) = launchTask("Karar sohbete ekleniyor") {
+        val kunye = KaynakMetni.kunye(k)
+        if (_state.value.kaynaklar.any { it.kunye == kunye }) { msg("Bu karar zaten ekli."); return@launchTask }
+        if (_state.value.kaynaklar.size >= AZAMI_KAYNAK) { msg("En çok $AZAMI_KAYNAK kaynak eklenebilir (modelin bağlamı sınırlı)."); return@launchTask }
+        val kaynak = client().kararKaynagi(k)
+        _state.update { it.copy(kaynaklar = it.kaynaklar + kaynak) }
+        msg("Sohbete eklendi: ${kaynak.kunye}")
+    }
+
+    /** Kanun maddesinin yürürlükteki metnini sohbet kaynaklarına ekler. */
+    fun maddeEkle(kanunNo: String, maddeNo: String) = launchTask("Kanun maddesi getiriliyor") {
+        if (_state.value.kaynaklar.size >= AZAMI_KAYNAK) { msg("En çok $AZAMI_KAYNAK kaynak eklenebilir (modelin bağlamı sınırlı)."); return@launchTask }
+        val kaynak = client().kanunMaddesi(kanunNo, maddeNo)
+        if (_state.value.kaynaklar.any { it.kunye == kaynak.kunye }) { msg("Bu madde zaten ekli."); return@launchTask }
+        _state.update { it.copy(kaynaklar = it.kaynaklar + kaynak) }
+        msg("Sohbete eklendi: ${kaynak.kunye}")
+    }
+
+    fun kaynakCikar(kunye: String) = _state.update { it.copy(kaynaklar = it.kaynaklar.filterNot { k -> k.kunye == kunye }) }
+
+    fun kaynaklariTemizle() = _state.update { it.copy(kaynaklar = emptyList()) }
 
     // ---------- Öz test (uydurma örnek dilekçeyle) ----------
 
@@ -465,5 +570,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val SESSION = "oturum.bin"
         const val SERVER = "sunucu.bin"
+        const val AZAMI_KAYNAK = 4
     }
 }

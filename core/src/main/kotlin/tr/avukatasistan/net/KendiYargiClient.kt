@@ -58,13 +58,13 @@ class KendiYargiClient(
 
     /** Sorguyu denetler; sorun yoksa null, varsa okunur açıklama döner (gönderim yapılmaz). */
     fun preview(query: String, vault: MaskingVault?): String? {
-        val leaks = guard.check(query, vault)
+        val leaks = guard.check(operatorsuz(query), vault)
         return if (leaks.isEmpty()) null else "Sorguda kişisel veri olabilir: " + leaks.joinToString { "${it.reason}: ${it.sample}" }
     }
 
     @Synchronized
     fun kararAra(sorgu: String, mahkeme: String = "hepsi", sayfa: Int = 1, vault: MaskingVault? = null): AramaSonucu {
-        val leaks = guard.check(sorgu, vault)
+        val leaks = guard.check(operatorsuz(sorgu), vault)
         if (leaks.isNotEmpty()) throw BlockedQueryException("Sorgu cihazdan çıkamaz: kişisel veri içeriyor", leaks)
         require(mahkeme in MAHKEMELER) { "Geçersiz mahkeme" }
         val text = callTool("karar_ara", mapOf("sorgu" to sorgu, "mahkeme" to mahkeme, "sayfa" to sayfa))
@@ -76,6 +76,40 @@ class KendiYargiClient(
         // Kimlik kullanıcıdan değil sunucudan gelmeli; böylece bu alandan veri sızdırılamaz.
         require(documentId in seenIds && documentId.all { it.isLetterOrDigit() || it == '-' }) { "Bilinmeyen karar kimliği" }
         return callTool("karar_getir", mapOf("document_id" to documentId, "azami_karakter" to azamiKarakter))
+    }
+
+    /**
+     * Sohbete kaynak olacak karar özeti: önce mahkemenin gerekçesi; gerekçe kısa ya da kalıp cümleden ibaretse
+     * (Yargıtay onamalarında sık) alt derece kararının aktarımı da eklenir. Kimlik yine yalnızca sunucudan gelmiş olabilir.
+     */
+    @Synchronized
+    fun kararKaynagi(k: KararOzet, azamiKarakter: Int = 1800): IctihatKaynagi {
+        require(k.documentId in seenIds && k.documentId.all { it.isLetterOrDigit() || it == '-' }) { "Bilinmeyen karar kimliği" }
+        fun bolum(b: String, azami: Int) = KaynakMetni.karar(
+            callTool("karar_getir", mapOf("document_id" to k.documentId, "bolum" to b, "azami_karakter" to azami)),
+        )
+        val gerekce = bolum("gerekce", azamiKarakter)
+        var metin = gerekce
+        if (KaynakMetni.kalipGerekce(gerekce)) {
+            // Onama kararında asıl gerekçe alt derece kararının aktarımındadır; kalıp cümleler yer kaplamasın.
+            val ozet = KaynakMetni.kalipsiz(gerekce)
+            val alt = bolum("alt_derece", azamiKarakter - ozet.length)
+            if (alt.isNotBlank()) metin = listOf(ozet, "Alt derece kararının aktarımı (Yargıtay onadı): $alt").filter { it.isNotBlank() }.joinToString("\n")
+        }
+        if (metin.isBlank()) metin = KaynakMetni.karar(callTool("karar_getir", mapOf("document_id" to k.documentId, "azami_karakter" to azamiKarakter)))
+        return IctihatKaynagi(KaynakMetni.kunye(k), metin.take(azamiKarakter), IctihatKaynagi.Tur.KARAR)
+    }
+
+    /** Kanun maddesinin yürürlükteki metni. Yalnızca numara gider (kanun no ve madde no biçim denetiminden geçer). */
+    @Synchronized
+    fun kanunMaddesi(kanunNo: String, maddeNo: String, azamiKarakter: Int = 2500): IctihatKaynagi {
+        val kn = kanunNo.trim()
+        val mn = maddeNo.trim().lowercase().replace(Regex("\\s+"), " ")
+        require(KANUN_NO.matches(kn)) { "Kanun numarası yalnızca rakam olmalı (ör. 6098)" }
+        require(MADDE_NO.matches(mn)) { "Madde numarası geçersiz (ör. 352, ek 2, geçici 10)" }
+        val metin = KaynakMetni.madde(callTool("mevzuat_madde_getir", mapOf("kanun_no" to kn, "madde_no" to mn)))
+        if (metin.isBlank()) throw IOException("Madde bulunamadı: $kn sayılı kanun madde $mn")
+        return IctihatKaynagi(KaynakMetni.maddeKunye(kn, mn), metin.take(azamiKarakter), IctihatKaynagi.Tur.MEVZUAT)
     }
 
     /** Yalnızca el sıkışır (kullanıcı metni gitmez); sunucunun kendini tanıttığı adı döndürür. */
@@ -179,6 +213,10 @@ class KendiYargiClient(
 
     companion object {
         val MAHKEMELER = listOf("hepsi", "yargitay", "danistay", "yerel", "istinaf", "kyb")
+        /** Arama işleçleri (AND/OR/NOT) kişi adı sanılmasın diye denetimden önce çıkarılır; kullanıcı metni aynen denetlenir. */
+        internal fun operatorsuz(q: String) = q.replace(Regex("\\b(AND|OR|NOT)\\b"), " ")
+        private val KANUN_NO = Regex("\\d{1,5}")
+        private val MADDE_NO = Regex("((ek|geçici) )?\\d{1,4}(/[a-zçğıöşü])?")
     }
 }
 

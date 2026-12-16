@@ -84,6 +84,23 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
                 if (s.hasDocument) Switch(checked = useDoc, onCheckedChange = { useDoc = it })
             }
         }
+        // Kendi Yargı'dan eklenen kararlar ve maddeler: Gemma yalnızca bunlara dayanarak cevap verir.
+        Surface(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), shape = RoundedCornerShape(12.dp),
+            color = if (st.kaynaklar.isEmpty()) Renk.Yuzey else Renk.LacivertAcik,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Renk.Cizgi),
+        ) {
+            Row(Modifier.padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ikon.Ara, null, Modifier.size(16.dp), tint = Renk.Lacivert)
+                Text(
+                    if (st.kaynaklar.isEmpty()) "Kaynak yok: İçtihat ekranından karar ve kanun maddesi ekleyin"
+                    else "Kaynak: " + st.kaynaklar.joinToString("; ") { it.kunye },
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 12.dp), maxLines = 2,
+                )
+                if (st.kaynaklar.isEmpty()) TextButton(onClick = { vm.go(Screen.CASELAW) }, enabled = !busy) { Text("Ekle") }
+                else TextButton(onClick = vm::kaynaklariTemizle, enabled = !busy) { Text("Temizle") }
+            }
+        }
 
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(), state = listState,
@@ -102,7 +119,7 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
             items(st.chat) { m ->
                 val text = vm.unmask(m.masked)
                 if (m.fromUser) UserBubble(text)
-                else ModelBubble(text) {
+                else ModelBubble(text, m.uyarilar, m.kaynakSayisi) {
                     TextButton(onClick = { copyToClipboard(context, "Cevap", text) }) { Text("Kopyala") }
                     TextButton(onClick = {
                         vm.checkedForShare(m.masked)?.let { shareText(context, "Claude'a sor", it) }
@@ -150,7 +167,7 @@ private fun UserBubble(text: String) {
 }
 
 @Composable
-private fun ModelBubble(text: String, actions: @Composable () -> Unit) {
+private fun ModelBubble(text: String, uyarilar: List<String> = emptyList(), kaynakSayisi: Int = 0, actions: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Surface(
             shape = RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp), color = Renk.Yuzey,
@@ -158,6 +175,16 @@ private fun ModelBubble(text: String, actions: @Composable () -> Unit) {
         ) {
             Column {
                 Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp))
+                if (kaynakSayisi > 0) Text(
+                    "$kaynakSayisi kaynağa dayanarak", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                )
+                uyarilar.forEach { u ->
+                    Text(
+                        "⚠ $u", style = MaterialTheme.typography.bodySmall, color = Renk.Kirmizi,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                    )
+                }
                 HorizontalDivider(color = Renk.Cizgi, modifier = Modifier.padding(horizontal = 8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) { actions() }
             }
