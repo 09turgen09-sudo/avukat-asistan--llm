@@ -72,19 +72,53 @@ fun CaseLawScreen(st: UiState, vm: AppViewModel) {
             }
             PrimaryButton("Ara", { vm.search(q, mahkeme) }, Modifier.fillMaxWidth(), enabled = !busy && q.isNotBlank() && problem == null, icon = Ikon.Ara)
 
+            // Kanun maddesi: yalnızca numaralar gider (ör. 6098 / 352).
+            var kanunNo by rememberSaveable { mutableStateOf("") }
+            var maddeNo by rememberSaveable { mutableStateOf("") }
+            Text("Kanun maddesini sohbete ekle", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = kanunNo, onValueChange = { v -> kanunNo = v.filter { it.isDigit() }.take(5) }, modifier = Modifier.weight(1f),
+                    singleLine = true, label = { Text("Kanun no") }, placeholder = { Text("6098") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    value = maddeNo, onValueChange = { v -> maddeNo = v.take(14) }, modifier = Modifier.weight(1f),
+                    singleLine = true, label = { Text("Madde") }, placeholder = { Text("352") },
+                )
+                androidx.compose.material3.TextButton(
+                    onClick = { vm.maddeEkle(kanunNo, maddeNo) },
+                    enabled = !busy && kanunNo.isNotBlank() && maddeNo.isNotBlank(),
+                ) { Text("Ekle") }
+            }
+
+            if (st.kaynaklar.isNotEmpty()) {
+                Notice("Sohbette Gemma'ya ${st.kaynaklar.size} kaynak verilecek: " + st.kaynaklar.joinToString("; ") { it.kunye }, Ton.BILGI) {
+                    SecondaryButton("Sohbete git", { vm.go(Screen.CHAT) })
+                }
+            }
+
             st.search?.let { r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Sonuçlar", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Text("${r.toplam} karar · ilk ${r.kararlar.size}", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
                 }
+                st.gidenSorgu?.let { Text("Daraltılmış sorgu gönderildi: $it", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk) }
                 r.kararlar.forEach { k ->
+                    val kunye = tr.avukatasistan.net.KaynakMetni.kunye(k)
+                    val ekli = st.kaynaklar.any { it.kunye == kunye }
                     AppCard(onClick = { if (!busy) vm.openDecision(k.documentId) }) {
                         Row {
                             Text(k.daire, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             Text(k.tarih, style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
                         }
                         Text("E. ${k.esasNo} · K. ${k.kararNo} · ${k.tur}", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
-                        Text("Metni aç ›", style = MaterialTheme.typography.bodyMedium, color = Renk.Lacivert)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Metni aç ›", style = MaterialTheme.typography.bodyMedium, color = Renk.Lacivert, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.TextButton(
+                                onClick = { if (ekli) vm.kaynakCikar(kunye) else vm.kaynakEkle(k) }, enabled = !busy,
+                            ) { Text(if (ekli) "Sohbetten çıkar" else "Sohbete ekle") }
+                        }
                     }
                 }
             }
