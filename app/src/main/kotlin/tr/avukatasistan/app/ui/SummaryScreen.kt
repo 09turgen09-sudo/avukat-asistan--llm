@@ -56,6 +56,9 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
     val saveDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(DOCX_MIME)) { uri ->
         uri?.let { writeToUri(context, it, DocxWriter.write(docxText)) }
     }
+    val saveUdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(UDF_MIME)) { uri ->
+        uri?.let { writeToUri(context, it, tr.avukatasistan.export.UdfWriter.write(docxText)) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Dosya özeti", if (s.hasDocument) "${s.docName} · maskeli" else null, onBack = { vm.go(Screen.DOCUMENT) }) {
@@ -86,7 +89,8 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                     Text(summaryText, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SecondaryButton("Kopyala", { copyToClipboard(context, "Özet", summaryText) }, icon = Ikon.Kopyala)
-                        SecondaryButton("DOCX", { docxText = summaryText; saveDocx.launch("ozet.docx") }, icon = Ikon.Kaydet)
+                        SecondaryButton("Word", { docxText = summaryText; saveDocx.launch("ozet.docx") }, icon = Ikon.Kaydet)
+                        SecondaryButton("UDF", { docxText = summaryText; saveUdf.launch("ozet.udf") }, icon = Ikon.Kaydet)
                     }
                 }
             }
@@ -195,7 +199,8 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                     Text(metin, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SecondaryButton("Kopyala", { copyToClipboard(context, "Belge", metin) }, icon = Ikon.Kopyala)
-                        SecondaryButton("DOCX kaydet", { docxText = metin; saveDocx.launch("${t.id}.docx") }, icon = Ikon.Kaydet)
+                        SecondaryButton("Word", { docxText = metin; saveDocx.launch("${t.id}.docx") }, icon = Ikon.Kaydet)
+                        SecondaryButton("UDF", { docxText = metin; saveUdf.launch("${t.id}.udf") }, icon = Ikon.Kaydet)
                     }
                 }
             }

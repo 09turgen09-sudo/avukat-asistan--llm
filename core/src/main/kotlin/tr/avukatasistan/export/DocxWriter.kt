@@ -13,10 +13,10 @@ object DocxWriter {
     fun write(text: String, font: String = "Times New Roman", sizePt: Int = 12): ByteArray {
         val halfPts = sizePt * 2
         val paras = text.replace("\r\n", "\n").split('\n').joinToString("") { line ->
-            val bold = isHeading(line)
+            val bold = baslikMi(line)
             val rPr = "<w:rPr><w:rFonts w:ascii=\"${esc(font)}\" w:hAnsi=\"${esc(font)}\" w:cs=\"${esc(font)}\"/>" +
                 (if (bold) "<w:b/>" else "") + "<w:sz w:val=\"$halfPts\"/><w:szCs w:val=\"$halfPts\"/></w:rPr>"
-            val jc = if (line.trimEnd().endsWith("HAKİMLİĞİNE") || line.trimEnd().endsWith("BAŞKANLIĞINA") || line.trimEnd().endsWith("MÜDÜRLÜĞÜNE")) "<w:jc w:val=\"center\"/>" else "<w:jc w:val=\"both\"/>"
+            val jc = if (makamBasligiMi(line)) "<w:jc w:val=\"center\"/>" else "<w:jc w:val=\"both\"/>"
             "<w:p><w:pPr>$jc<w:spacing w:after=\"60\"/></w:pPr>" +
                 (if (line.isEmpty()) "" else "<w:r>$rPr<w:t xml:space=\"preserve\">${esc(line)}</w:t></w:r>") + "</w:p>"
         }
@@ -37,7 +37,11 @@ object DocxWriter {
         return bos.toByteArray()
     }
 
-    private fun isHeading(line: String): Boolean {
+    /** Mahkeme ya da makam başlığı ("... HAKİMLİĞİNE"): ortalanır. UdfWriter da aynı kuralı kullanır. */
+    fun makamBasligiMi(line: String): Boolean = line.trimEnd().let { it.endsWith("HAKİMLİĞİNE") || it.endsWith("BAŞKANLIĞINA") || it.endsWith("MÜDÜRLÜĞÜNE") }
+
+    /** "DAVACI:" gibi büyük harfli başlık satırı: kalın yazılır. */
+    fun baslikMi(line: String): Boolean {
         val t = line.trim()
         if (t.isEmpty()) return false
         val head = t.substringBefore(':').trim()
