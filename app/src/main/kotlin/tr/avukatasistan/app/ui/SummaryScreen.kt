@@ -51,7 +51,8 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
     val context = LocalContext.current
     val busy = st.busy != null
     val s = st.session
-    val summaryText = if (s.summaryMasked.isBlank()) "" else s.vault.unmask(s.summaryMasked)
+    // Model kısa özette "**kalın**" yazabiliyor; ekranda ve Word/UDF çıktısında yıldızlar görünmesin.
+    val summaryText = if (s.summaryMasked.isBlank()) "" else s.vault.unmask(s.summaryMasked).replace("**", "").replace(Regex("(?m)^\\* "), "• ")
     var docxText by remember { mutableStateOf("") }
     val saveDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(DOCX_MIME)) { uri ->
         uri?.let { writeToUri(context, it, DocxWriter.write(docxText)) }

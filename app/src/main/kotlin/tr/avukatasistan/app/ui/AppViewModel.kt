@@ -211,7 +211,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val vault = MaskingVault()
         val result = mask(s.originalText, extraNames, vault)
         setSession(s.copy(extraNames = extraNames, maskedText = result.maskedText, summaryMasked = "", devirNotu = "", vault = vault), result)
-        _state.update { it.copy(devir = null) }
+        _state.update { it.copy(devir = null, chat = emptyList(), chatStreaming = null) } // etiketler yeniden numaralandı: eski sohbet yanlış isim gösterirdi
     }
 
     fun secondaryCheck() = launchTask("Model ile ek kontrol", cancellable = true) {
@@ -551,7 +551,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openDecision(id: String) = launchTask("Karar metni getiriliyor") {
-        val t = client().kararGetir(id)
+        // Sunucu karar_getir sonucunu JSON olarak döndürüyor; ekranda ham JSON değil kararın metni görünsün.
+        val t = KaynakMetni.karar(client().kararGetir(id))
         _state.update { it.copy(decisionText = t) }
     }
 

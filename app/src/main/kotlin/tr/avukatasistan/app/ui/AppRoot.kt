@@ -192,7 +192,7 @@ private fun HomeScreen(st: UiState, vm: AppViewModel) {
                 Kisayol("Yeni belge", "Dilekçe · mütalaa · not", Ikon.Kalem, Modifier.weight(1f)) { vm.go(Screen.DRAFT) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Kisayol("Gemma ile sohbet", "İnternetsiz", Ikon.Sohbet, Modifier.weight(1f)) { vm.go(Screen.CHAT) }
+                Kisayol("Gemma ile sohbet", "Belge hakkında soru", Ikon.Sohbet, Modifier.weight(1f)) { vm.go(Screen.CHAT) }
                 Kisayol("İçtihat ara", "Kendi sunucunuz", Ikon.Ara, Modifier.weight(1f)) { vm.go(Screen.CASELAW) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

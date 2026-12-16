@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,10 +89,21 @@ fun SettingsScreen(st: UiState, vm: AppViewModel) {
                     "• Belgeler, özetler, sohbet ve dilekçeler telefondan çıkmaz.\n• Claude'a yalnızca siz paylaşırsanız, yalnızca sızıntı kontrolünden geçmiş maskeli metin gider.\n• Kasa ve oturum, telefonun güvenli donanımındaki anahtarla şifreli.\n• Bulut yedeği, ekran görüntüsü ve analitik kapalı.",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                // Geri alınamaz: tek dokunuşla silinmesin, önce sorulsun.
+                var silOnay by remember { mutableStateOf(false) }
                 Button(
-                    onClick = vm::wipeEverything, enabled = !busy, shape = RoundedCornerShape(12.dp),
+                    onClick = { silOnay = true }, enabled = !busy, shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Renk.Kirmizi),
                 ) { Text("Tüm verileri sil") }
+                if (silOnay) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { silOnay = false },
+                    title = { Text("Tüm veriler silinsin mi?") },
+                    text = { Text("Açık belge, özetler, sohbet, kasa (gerçek isimler) ve Kendi Yargı sunucu ayarı kalıcı olarak silinir. Model dosyası kalır. Geri alınamaz.") },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { silOnay = false; vm.wipeEverything() }) { Text("Sil", color = Renk.Kirmizi) }
+                    },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { silOnay = false }) { Text("Vazgeç") } },
+                )
             }
         }
     }
