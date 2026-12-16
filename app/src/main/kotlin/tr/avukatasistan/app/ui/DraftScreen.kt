@@ -49,6 +49,9 @@ fun DraftScreen(st: UiState, vm: AppViewModel) {
     val saveDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(DOCX_MIME)) { uri ->
         uri?.let { writeToUri(context, it, DocxWriter.write(draftText)) }
     }
+    val saveUdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(UDF_MIME)) { uri ->
+        uri?.let { writeToUri(context, it, tr.avukatasistan.export.UdfWriter.write(draftText)) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(
@@ -82,7 +85,8 @@ fun DraftScreen(st: UiState, vm: AppViewModel) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryButton("Kopyala", { copyToClipboard(context, "Belge", d.text) }, icon = Ikon.Kopyala)
-                    PrimaryButton("DOCX kaydet", { saveDocx.launch("${t.id}.docx") }, Modifier.weight(1f), icon = Ikon.Kaydet)
+                    PrimaryButton("Word", { saveDocx.launch("${t.id}.docx") }, Modifier.weight(1f), icon = Ikon.Kaydet)
+                    PrimaryButton("UDF", { saveUdf.launch("${t.id}.udf") }, Modifier.weight(1f), icon = Ikon.Kaydet)
                 }
             }
         }

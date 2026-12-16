@@ -293,6 +293,9 @@ fun writeToUri(context: Context, uri: android.net.Uri, bytes: ByteArray) {
 
 const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
+/** UYAP UDF için kayıtlı bir MIME türü yok; uzantı dosya adından gelir. */
+const val UDF_MIME = "application/octet-stream"
+
 /** Ekran alt boşluğu. */
 @Composable
 fun BottomGap() = Spacer(Modifier.height(24.dp))
