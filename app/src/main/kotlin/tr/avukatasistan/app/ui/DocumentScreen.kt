@@ -110,6 +110,7 @@ fun DocumentScreen(st: UiState, vm: AppViewModel) {
                     SecondaryButton("Ekle ve maskele", { vm.remask(extra) }, enabled = !busy)
                     SecondaryButton("Model ile ek kontrol", vm::secondaryCheck, enabled = !busy)
                 }
+                SecondaryButton("Yazım denetimi (gerçek metin)", { vm.yazimBaslat(s.originalText, s.docName) }, enabled = !busy)
             }
 
             PrimaryButton(

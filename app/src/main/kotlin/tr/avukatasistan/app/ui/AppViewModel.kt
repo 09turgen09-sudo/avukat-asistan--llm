@@ -50,7 +50,7 @@ import tr.avukatasistan.workflow.Summarizer
 import tr.avukatasistan.workflow.SummaryStyle
 import java.util.concurrent.CancellationException
 
-enum class Screen { HOME, DOCUMENT, SUMMARY, CHAT, DRAFT, CASELAW, SETTINGS, SURE, SERI }
+enum class Screen { HOME, DOCUMENT, SUMMARY, CHAT, DRAFT, CASELAW, SETTINGS, SURE, SERI, KLASOR, YAZIM }
 
 /** Sohbet mesajı. Metin MASKELİ saklanır; ekranda kasa ile açılır. */
 data class ChatMsg(
@@ -106,6 +106,42 @@ data class UiState(
     /** Açık serinin kimliği ve toplu işlem sonuçları (yalnızca bellekte). */
     val aktifSeriId: String? = null,
     val seriSonuclari: List<tr.avukatasistan.seri.SeriSonuc> = emptyList(),
+    /** Dava klasörleri (şifreli saklanır) ve açık klasör. */
+    val klasorler: List<tr.avukatasistan.dosya.DavaKlasoru> = emptyList(),
+    val aktifKlasorId: String? = null,
+    /** Klasöre eklenmek üzere okunmuş, taraf ve türü seçilmeyi bekleyen belge (ad, metin). */
+    val bekleyenBelge: Pair<String, String>? = null,
+    /** Klasörde gösterilen sonuç: yeni iddialar ya da dilekçe kıyası. */
+    val klasorGorunum: KlasorGorunum? = null,
+    /** Açık yazım denetimi. */
+    val yazim: YazimDurumu? = null,
+)
+
+/** Dava klasöründe gösterilen sonuç. */
+sealed class KlasorGorunum {
+    /** Karşı tarafın bir dilekçesindeki yeni / değiştirilmiş kısımlar ve (hazırlandıysa) Claude devir notu. */
+    data class YeniIddialar(
+        val belgeId: String,
+        val parcalar: List<tr.avukatasistan.dosya.YeniIddia.Parca>,
+        val not: tr.avukatasistan.dosya.KlasorDevirNotu.Not? = null,
+    ) : KlasorGorunum()
+
+    /** İki dilekçemizin kıyası. */
+    data class Kiyas(val eskiAd: String, val yeniAd: String, val bloklar: List<tr.avukatasistan.dosya.DilekceKiyas.Blok>) : KlasorGorunum()
+}
+
+/** Yazım denetimi: denetlenen metin, bulgular, avukatın seçimi ve (uygulandıysa) sonuç. */
+data class YazimDurumu(
+    val kaynak: String,
+    val metin: String,
+    val bulgular: List<tr.avukatasistan.yazim.YazimBulgusu>,
+    /** Seçili bulguların [bulgular] içindeki sıra numaraları. */
+    val secili: Set<Int>,
+    val duzeltilmis: String? = null,
+    val uygulananlar: List<tr.avukatasistan.yazim.YazimBulgusu> = emptyList(),
+    /** Dönülecek ekran ve (taslaksa) düzeltilmiş metnin geri yazılacağı yer. */
+    val donus: Screen,
+    val taslagaYaz: Boolean = false,
 )
 
 /** Yeni seri kurulumu: örnek dava dilekçesi, Claude'un nihai cevabı ve avukatın onayladığı bilgiler. */
@@ -140,6 +176,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.update {
                 it.copy(
                     seriler = seriler,
+                    klasorler = store.get(KLASORLER)?.let { b -> runCatching { tr.avukatasistan.dosya.DavaKlasoru.oku(b) }.getOrNull() }.orEmpty(),
                     session = s ?: Session(),
                     serverUrl = server?.getOrNull(0).orEmpty(),
                     serverTokenSet = !server?.getOrNull(1).isNullOrBlank(),
@@ -744,6 +781,149 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         msg("$yazilan cevap dilekçesi kaydedildi." + if (bekleyen > 0) " $bekleyen dilekçe bekliyor (fark onayı ya da eksik bilgi)." else "")
     }
 
+    // ---------- Dava klasörü ----------
+    // Yeni iddia tespiti ve dilekçe kıyası kesin kurallarla (dil modeli yok); anlam karşılaştırması Claude'a bırakılır.
+
+    private fun klasorleriKaydet(liste: List<tr.avukatasistan.dosya.DavaKlasoru>) {
+        store.put(KLASORLER, tr.avukatasistan.dosya.DavaKlasoru.yaz(liste))
+        _state.update { it.copy(klasorler = liste) }
+    }
+
+    private fun aktifKlasor() = _state.value.klasorler.firstOrNull { it.id == _state.value.aktifKlasorId }
+
+    private fun klasorGuncelle(k: tr.avukatasistan.dosya.DavaKlasoru) =
+        klasorleriKaydet(_state.value.klasorler.map { if (it.id == k.id) k else it })
+
+    fun klasorOlustur(ad: String) {
+        if (ad.isBlank()) return
+        val k = tr.avukatasistan.dosya.DavaKlasoru(java.util.UUID.randomUUID().toString(), ad.trim(), System.currentTimeMillis())
+        klasorleriKaydet(_state.value.klasorler + k)
+        _state.update { it.copy(aktifKlasorId = k.id, klasorGorunum = null, bekleyenBelge = null) }
+    }
+
+    fun klasorAc(id: String) = _state.update { it.copy(aktifKlasorId = id, klasorGorunum = null, bekleyenBelge = null) }
+    fun klasorKapat() = _state.update { it.copy(aktifKlasorId = null, klasorGorunum = null, bekleyenBelge = null) }
+    fun klasorGorunumKapat() = _state.update { it.copy(klasorGorunum = null) }
+
+    fun klasorSil(id: String) {
+        klasorleriKaydet(_state.value.klasorler.filterNot { it.id == id })
+        _state.update { it.copy(aktifKlasorId = if (it.aktifKlasorId == id) null else it.aktifKlasorId, klasorGorunum = null) }
+    }
+
+    fun klasorBelgeOku(uri: Uri) = launchTask("Belge okunuyor") {
+        val l = loader.load(uri) { s -> setBusy(Busy(s)) }
+        if (l.doc.text.isBlank()) throw IllegalStateException("Belgede okunabilir metin bulunamadı.")
+        _state.update { it.copy(bekleyenBelge = l.name to l.doc.text) }
+    }
+
+    fun klasorBelgeVazgec() = _state.update { it.copy(bekleyenBelge = null) }
+
+    fun klasorBelgeEkle(taraf: tr.avukatasistan.dosya.Taraf, tur: tr.avukatasistan.dosya.BelgeTuru) {
+        val k = aktifKlasor() ?: return
+        val (ad, metin) = _state.value.bekleyenBelge ?: return
+        val b = tr.avukatasistan.dosya.KlasorBelgesi(java.util.UUID.randomUUID().toString(), ad, taraf, tur, System.currentTimeMillis(), metin)
+        klasorGuncelle(k.copy(belgeler = k.belgeler + b))
+        _state.update { it.copy(bekleyenBelge = null) }
+        // Karşı taraftan ikinci ya da sonraki dilekçe geldiyse yeni kısımlar hemen gösterilir.
+        if (taraf == tr.avukatasistan.dosya.Taraf.KARSI && k.belgeler.any { it.taraf == tr.avukatasistan.dosya.Taraf.KARSI }) klasorYeniIddialar(b.id)
+    }
+
+    fun klasorBelgeSil(belgeId: String) {
+        val k = aktifKlasor() ?: return
+        klasorGuncelle(k.copy(belgeler = k.belgeler.filterNot { it.id == belgeId }))
+        _state.update { it.copy(klasorGorunum = null) }
+    }
+
+    fun klasorYeniIddialar(belgeId: String) {
+        val k = aktifKlasor() ?: return
+        val b = k.belgeler.firstOrNull { it.id == belgeId } ?: return
+        val oncekiler = k.belgeler.filter { it.taraf == b.taraf && it.eklenme < b.eklenme }.map { it.metin }
+        _state.update { it.copy(klasorGorunum = KlasorGorunum.YeniIddialar(belgeId, tr.avukatasistan.dosya.YeniIddia.bul(b.metin, oncekiler))) }
+    }
+
+    /** Klasörün kasası: bütün belgeler sırayla maskelenir; aynı belgelerle hep aynı etiketler çıkar (saklamaya gerek yok). */
+    private fun klasorKasasi(k: tr.avukatasistan.dosya.DavaKlasoru): MaskingVault {
+        val v = MaskingVault()
+        k.belgeler.sortedBy { it.eklenme }.forEach { mask(it.metin, "", v) }
+        return v
+    }
+
+    fun klasorDevirNotu() = launchTask("Claude devir notu hazırlanıyor") {
+        val k = aktifKlasor() ?: return@launchTask
+        val g = _state.value.klasorGorunum as? KlasorGorunum.YeniIddialar ?: return@launchTask
+        val b = k.belgeler.first { it.id == g.belgeId }
+        val not = tr.avukatasistan.dosya.KlasorDevirNotu.yaz(k, b, g.parcalar, klasorKasasi(k))
+        _state.update { it.copy(klasorGorunum = g.copy(not = not)) }
+        if (!not.gonderilebilir) msg("Devir notu GÖNDERİLEMEZ: ${not.sizintilar.size} olası kişisel veri bulundu.")
+    }
+
+    /** Claude'un cevabındaki etiketleri klasörün kasasıyla gerçek değerlere çevirir; kasada olmayan etiketleri de döndürür. */
+    fun klasorCevabiniAc(metin: String): Pair<String, List<String>> {
+        val k = aktifKlasor() ?: return metin to emptyList()
+        val v = klasorKasasi(k)
+        return v.unmask(metin) to PlaceholderCheck.unknown(metin, v)
+    }
+
+    fun klasorKiyasla(eskiId: String, yeniId: String) {
+        val k = aktifKlasor() ?: return
+        val a = k.belgeler.firstOrNull { it.id == eskiId } ?: return
+        val b = k.belgeler.firstOrNull { it.id == yeniId } ?: return
+        _state.update { it.copy(klasorGorunum = KlasorGorunum.Kiyas(a.ad, b.ad, tr.avukatasistan.dosya.DilekceKiyas.kiyasla(a.metin, b.metin))) }
+    }
+
+    // ---------- Yazım denetimi ----------
+    // Zemberek ~1 sn'de ve ~150 MB bellekle yüklenir: yalnızca denetim sırasında tutulur, ekran kapanınca bırakılır.
+
+    private var sozluk: tr.avukatasistan.yazim.ZemberekSozluk? = null
+
+    /** Ana sayfadan: önce belge seçilir. */
+    fun yazimAc() = _state.update { it.copy(yazim = null, screen = Screen.YAZIM) }
+
+    fun yazimBaslat(metin: String, kaynak: String, taslagaYaz: Boolean = false) = launchTask("Yazım denetimi") { yazimHazirla(metin, kaynak, taslagaYaz) }
+
+    private fun yazimHazirla(metin: String, kaynak: String, taslagaYaz: Boolean) {
+        if (metin.isBlank()) throw IllegalStateException("Denetlenecek metin yok.")
+        // Ana sayfadan belge seçilerek başlatıldıysa kapatınca ana sayfaya dönülür.
+        val donus = _state.value.screen.let { if (it == Screen.YAZIM) Screen.HOME else it }
+        setBusy(Busy("Türkçe sözlük yükleniyor"))
+        val s = sozluk ?: tr.avukatasistan.yazim.ZemberekSozluk().also { sozluk = it }
+        setBusy(Busy("Yazım denetleniyor"))
+        // Belgedeki kişi, şirket ve yer adları hata sayılmasın: maskeleme motorunun bulduğu değerler özel kelime olur.
+        val ozel = MaskingEngine().mask(metin).vault.originals().toSet()
+        val bulgular = tr.avukatasistan.yazim.YazimDenetimi.denetle(metin, s, ozel)
+        val secili = bulgular.indices.filter { bulgular[it].oneri != null }.toSet()
+        _state.update { it.copy(yazim = YazimDurumu(kaynak, metin, bulgular, secili, donus = donus, taslagaYaz = taslagaYaz), screen = Screen.YAZIM) }
+    }
+
+    fun yazimDosyaSec(uri: Uri) = launchTask("Belge okunuyor") {
+        val l = loader.load(uri) { s -> setBusy(Busy(s)) }
+        yazimHazirla(l.doc.text, l.name, false)
+    }
+
+    fun yazimSecim(index: Int, secili: Boolean) = _state.update { st ->
+        val y = st.yazim ?: return@update st
+        st.copy(yazim = y.copy(secili = if (secili) y.secili + index else y.secili - index, duzeltilmis = null, uygulananlar = emptyList()))
+    }
+
+    fun yazimUygula() = _state.update { st ->
+        val y = st.yazim ?: return@update st
+        val secilenler = y.secili.sorted().map { y.bulgular[it] }.filter { it.oneri != null }
+        st.copy(yazim = y.copy(duzeltilmis = tr.avukatasistan.yazim.YazimDenetimi.uygula(y.metin, secilenler), uygulananlar = secilenler))
+    }
+
+    /** Düzeltilmiş metni dilekçe taslağına geri yazar. */
+    fun yazimTaslagaYaz() {
+        val y = _state.value.yazim ?: return
+        y.duzeltilmis?.let { updateDraftText(it) }
+        yazimKapat()
+    }
+
+    fun yazimKapat() {
+        val donus = _state.value.yazim?.donus ?: Screen.HOME
+        sozluk = null
+        _state.update { it.copy(yazim = null, screen = donus) }
+    }
+
     // ---------- Genel ----------
 
     fun cancel() {
@@ -792,5 +972,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val SERVER = "sunucu.bin"
         const val AZAMI_KAYNAK = 4
         const val SERILER = "seriler.bin"
+        const val KLASORLER = "klasorler.bin"
     }
 }

@@ -229,6 +229,7 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                         SecondaryButton("Word", { docxText = metin; saveDocx.launch("${t.id}.docx") }, icon = Ikon.Kaydet)
                         SecondaryButton("UDF", { docxText = metin; saveUdf.launch("${t.id}.udf") }, icon = Ikon.Kaydet)
                     }
+                    SecondaryButton("Yazım denetimi", { vm.yazimBaslat(metin, "Claude cevabı") }, enabled = !busy)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
