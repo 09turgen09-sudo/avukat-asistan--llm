@@ -43,6 +43,7 @@ import tr.avukatasistan.net.SunucuAdresi
 import tr.avukatasistan.net.ServerConfig
 import tr.avukatasistan.workflow.CevapDenetimi
 import tr.avukatasistan.workflow.ChatPrompt
+import tr.avukatasistan.workflow.KaynakMaskesi
 import tr.avukatasistan.workflow.SoruBolucu
 import tr.avukatasistan.workflow.PlaceholderCheck
 import tr.avukatasistan.workflow.Summarizer
@@ -413,12 +414,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 s.summaryMasked.isNotBlank() -> s.summaryMasked
                 else -> s.maskedText
             }
-            // Kaynak metinleri de oturum kasasıyla maskelenir (kararlarda bazen gerçek isim kalıyor); künye maskelenmez.
-            val kaynaklar = ChatPrompt.sirala(_state.value.kaynaklar).map { k -> k.copy(metin = mask(k.metin, s.extraNames, vault).maskedText) }
+            // Kaynak metinleri de maskelenir (kararlarda bazen gerçek isim kalıyor; müvekkil adı da geçebilir); künye
+            // maskelenmez. Oturum kasasının kopyası kullanılır, bkz. KaynakMaskesi.
+            val kaynakKasasi = KaynakMaskesi.kopya(vault)
+            val kaynaklar = ChatPrompt.sirala(_state.value.kaynaklar).map { k -> k.copy(metin = mask(k.metin, s.extraNames, kaynakKasasi).maskedText) }
             val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.map { it.fromUser to it.masked }, maskedQ, kaynaklar)
-            val raw = m.generate(prompt, if (kaynaklar.isEmpty()) 700 else 850) { partial ->
-                _state.update { it.copy(chatStreaming = vault.unmask(partial)) }
+            val raw0 = m.generate(prompt, if (kaynaklar.isEmpty()) 700 else 850) { partial ->
+                _state.update { it.copy(chatStreaming = kaynakKasasi.unmask(partial)) }
             }.trim()
+            val raw = KaynakMaskesi.kaynakEtiketleriniAc(raw0, kaynakKasasi, vault)
             val d = CevapDenetimi.denetle(raw, vault, kaynaklar, SoruBolucu.bol(maskedQ).size)
             val ekUyari = if (_state.value.kaynakOtomatik && _state.value.kaynakTabloDisi && kaynaklar.isNotEmpty())
                 listOf("Kaynaklar otomatik arandı ve konu tablosunda yok; kararlar soruyla ilgisiz olabilir. Künyeleri İçtihat ekranından kontrol edin.") else emptyList()

@@ -49,6 +49,15 @@ class ExtractorsTest {
         assertSampleExtracted(d)
     }
 
+    @Test fun docxTabloSatirlariTekSatirda() {
+        fun hucre(vararg p: String) = "<w:tc>" + p.joinToString("") { "<w:p><w:r><w:t>$it</w:t></w:r></w:p>" } + "</w:tc>"
+        val tablo = "<w:tbl><w:tr>${hucre("Alacak kalemi")}${hucre("Dönem")}${hucre("Tutar")}</w:tr>" +
+            "<w:tr>${hucre("Kıdem tazminatı")}${hucre("2016-2024")}${hucre("20.000,00", "TL")}</w:tr></w:tbl>"
+        val d = extractor.extract(zip("word/document.xml" to docXml("<w:p><w:r><w:t>ALACAKLAR</w:t></w:r></w:p>$tablo<w:p><w:r><w:t>SONUÇ</w:t></w:r></w:p>")))
+        val satirlar = d.text.lines().filter { it.isNotBlank() }
+        assertEquals(listOf("ALACAKLAR", "Alacak kalemi\tDönem\tTutar", "Kıdem tazminatı\t2016-2024\t20.000,00 TL", "SONUÇ"), satirlar)
+    }
+
     @Test fun docxHeaderFooterAndMetadata() {
         val bytes = zip(
             "word/document.xml" to docXml("<w:p><w:r><w:t>Gövde metni.</w:t></w:r></w:p><w:p><w:r><w:delText>Silinen Ahmet</w:delText></w:r></w:p>"),

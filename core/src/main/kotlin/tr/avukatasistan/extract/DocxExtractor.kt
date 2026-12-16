@@ -46,6 +46,10 @@ class DocxExtractor(private val limits: ExtractionLimits = ExtractionLimits()) {
             val sb = StringBuilder()
             var inText = false
             var skipDepth = 0
+            // Tablo hücresindeyken paragraf sonu yeni satır değil boşluk olur; hücre sonu sekme, tablo satırı sonu
+            // yeni satır. Önceden her hücre ayrı satıra düşüyordu ("Alacak kalemi\n\tDönem\n\tTutar").
+            var cellDepth = 0
+            fun kirp() { while (sb.isNotEmpty() && (sb.last() == ' ' || sb.last() == '\t')) sb.setLength(sb.length - 1) }
             override fun startElement(uri: String?, localName: String, qName: String?, attributes: Attributes?) {
                 when (localName) {
                     "t" -> inText = true
@@ -54,16 +58,18 @@ class DocxExtractor(private val limits: ExtractionLimits = ExtractionLimits()) {
                         if (localName == "delText") warnings += "Belgede silinmiş izlenen değişiklik var (metne dahil edilmedi)"
                     }
                     "tab" -> sb.append('\t')
-                    "br", "cr" -> sb.append('\n')
+                    "br", "cr" -> sb.append(if (cellDepth > 0) ' ' else '\n')
                     "noBreakHyphen" -> sb.append('-')
+                    "tc" -> cellDepth++
                 }
             }
             override fun endElement(uri: String?, localName: String, qName: String?) {
                 when (localName) {
                     "t" -> inText = false
                     "delText", "instrText" -> skipDepth--
-                    "p" -> sb.append('\n')
-                    "tc" -> sb.append('\t')
+                    "p" -> if (cellDepth > 0) { if (sb.isNotEmpty() && !sb.last().isWhitespace()) sb.append(' ') } else sb.append('\n')
+                    "tc" -> { kirp(); sb.append('\t'); cellDepth-- }
+                    "tr" -> { kirp(); sb.append('\n') }
                 }
             }
             override fun characters(ch: CharArray, start: Int, length: Int) {
