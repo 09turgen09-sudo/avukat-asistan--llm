@@ -34,6 +34,19 @@ class SummarizerTest {
         assertEquals(progress.last().step, progress.last().total)
     }
 
+    @Test fun bolumOzetleriSaklanir() {
+        val long = (1..10).joinToString("\n") { n -> "Bölüm$n başı. " + "Davacı [KISI_1] kira bedelini ödemedi. ".repeat(40) }
+        var cagri = 0
+        val llm = LocalLlm { _ -> cagri++; "- not $cagri" }
+        val r = Summarizer(llm, TextChunker(maxTokens = 600, tokenCounter = { it.length / 3 })).summarizeWithSections(long)
+        assertTrue(r.bolumler.size >= 3, "bölüm: ${r.bolumler.size}")
+        assertEquals("- not 1", r.bolumler.first().ozet)
+        assertTrue(r.bolumler.first().bas.startsWith("Bölüm1 başı."), r.bolumler.first().bas)
+        assertEquals("- not $cagri", r.ozet)
+        // Tek parçalı belgede bölüm listesi boş kalır.
+        assertTrue(Summarizer(LocalLlm { "kısa" }).summarizeWithSections("Kısa metin.").bolumler.isEmpty())
+    }
+
     @Test fun inventedPlaceholdersAreReported() {
         val r = MaskingEngine().mask("Davacı Ayşe Kaya")
         assertEquals(listOf("[KISI_7]"), PlaceholderCheck.unknown("[KISI_1] ve [KISI_7]", r.vault))

@@ -33,7 +33,7 @@ Sen deneyimli bir Türk avukatının yardımcısısın. Aşağıda uzun bir huku
 $ETIKET_KURALI
 $TARIH_KURALI
 Bu bölümdeki önemli bilgileri kısa maddeler hâlinde yaz: taraflar, olaylar ve tarihleri, talepler, deliller, tutarlar, süreler, mahkeme/dosya bilgisi.
-Yorum yapma, belgede olmayan bilgi ekleme.
+Yorum yapma, belgede olmayan bilgi ekleme. Giriş cümlesi yazma ("İşte…" vb. yok); doğrudan maddelerle başla.
 
 BÖLÜM:
 <<<
