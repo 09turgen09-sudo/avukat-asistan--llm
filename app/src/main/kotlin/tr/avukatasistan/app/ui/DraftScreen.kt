@@ -92,6 +92,7 @@ fun DraftScreen(st: UiState, vm: AppViewModel) {
                     PrimaryButton("Word", { saveDocx.launch("${t.id}.docx") }, Modifier.weight(1f), icon = Ikon.Kaydet)
                     PrimaryButton("UDF", { saveUdf.launch("${t.id}.udf") }, Modifier.weight(1f), icon = Ikon.Kaydet)
                 }
+                SecondaryButton("Yazım denetimi", { vm.yazimBaslat(d.text, t.ad, taslagaYaz = true) }, enabled = !busy)
             }
         }
     }

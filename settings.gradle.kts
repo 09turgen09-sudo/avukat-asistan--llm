@@ -12,6 +12,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Zemberek (Türkçe yazım denetimi, Apache 2.0) yalnızca kendi Maven deposunda yayımlanıyor.
+        maven("https://raw.githubusercontent.com/ahmetaa/maven-repo/master") { content { includeGroup("zemberek-nlp") } }
     }
 }
 

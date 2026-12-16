@@ -51,7 +51,7 @@ private val Sekmeler = listOf(
 /** Alt menüde hangi sekmenin seçili görüneceği. */
 private fun Screen.sekme(): Screen = when (this) {
     Screen.SUMMARY -> Screen.DOCUMENT
-    Screen.SETTINGS, Screen.SURE, Screen.SERI -> Screen.HOME
+    Screen.SETTINGS, Screen.SURE, Screen.SERI, Screen.KLASOR, Screen.YAZIM -> Screen.HOME
     else -> this
 }
 
@@ -68,7 +68,13 @@ fun AppRoot(vm: AppViewModel) {
     }
     AvukatTheme {
         BackHandler(enabled = st.screen != Screen.HOME) {
-            vm.go(if (st.screen == Screen.SUMMARY) Screen.DOCUMENT else Screen.HOME)
+            when {
+                // Klasörde önce açık görünüm, sonra klasör kapanır; yazım denetimi geldiği ekrana döner.
+                st.screen == Screen.KLASOR && st.klasorGorunum != null -> vm.klasorGorunumKapat()
+                st.screen == Screen.KLASOR && st.aktifKlasorId != null -> vm.klasorKapat()
+                st.screen == Screen.YAZIM -> vm.yazimKapat()
+                else -> vm.go(if (st.screen == Screen.SUMMARY) Screen.DOCUMENT else Screen.HOME)
+            }
         }
         Scaffold(
             containerColor = Renk.Zemin,
@@ -112,6 +118,8 @@ fun AppRoot(vm: AppViewModel) {
                         Screen.SETTINGS -> SettingsScreen(st, vm)
                         Screen.SURE -> SureScreen(vm)
                         Screen.SERI -> SeriScreen(st, vm)
+                        Screen.KLASOR -> KlasorScreen(st, vm)
+                        Screen.YAZIM -> YazimScreen(st, vm)
                     }
                 }
             }
@@ -199,6 +207,10 @@ private fun HomeScreen(st: UiState, vm: AppViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Kisayol("Süre hesapla", "İstinaf · temyiz · itiraz", Ikon.Saat, Modifier.weight(1f)) { vm.go(Screen.SURE) }
                 Kisayol("Seri dava", "Aynı cevap · farklı davacı", Ikon.Kopyala, Modifier.weight(1f)) { vm.go(Screen.SERI) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Kisayol("Dava klasörü", "Yeni iddialar · kıyas", Ikon.Dosya, Modifier.weight(1f)) { vm.go(Screen.KLASOR) }
+                Kisayol("Yazım denetimi", "Yazım hatası · tapaj", Ikon.Kalem, Modifier.weight(1f)) { vm.yazimAc() }
             }
             Text(
                 "Belgeler yalnızca bu telefonda işlenir. İnternete yalnızca içtihat aramasında, yalnızca sizin sunucunuza ve kişisel veri içermeyen sorgu gider. Claude'a yalnızca siz paylaşırsanız ve yalnızca maskeli metin gider.",
