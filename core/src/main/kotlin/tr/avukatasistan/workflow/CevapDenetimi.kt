@@ -37,7 +37,7 @@ object CevapDenetimi {
         }
         // Model künye yerine kaynağın numarasını yazabiliyor ("[K1]", "KAYNAK 2"): gerçek künyeyle değiştirilir.
         if (kaynaklar.isNotEmpty()) {
-            metin = Regex("\\[K(\\d)]|\\b(?:KAYNAK|KAYAK|KAYNK) (\\d)\\b").replace(metin) { m ->
+            metin = Regex("\\[K(\\d)]|\\b(?:KAYNAK|KAYAK|KAYNK) (\\d)\\b", RegexOption.IGNORE_CASE).replace(metin) { m ->
                 val n = (m.groupValues[1].ifEmpty { m.groupValues[2] }).toInt()
                 kaynaklar.getOrNull(n - 1)?.kunye ?: m.value
             }

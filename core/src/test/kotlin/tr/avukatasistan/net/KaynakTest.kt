@@ -46,6 +46,25 @@ class KaynakTest {
         assertEquals(listOf("gerekce", "alt_derece"), srv.cagrilar.drop(1).map { it.second["bolum"] })
     }
 
+    @Test fun uzunGerekcedeOdakPasajlariAlinir() {
+        val uzun = "Uyuşmazlık, feshe ilişkindir. " + "Genel ilke anlatımı. ".repeat(150)
+        val srv = Sunucu { ad, args ->
+            when {
+                ad == "karar_ara" -> arama
+                args["aranan"] != null -> Json.write(mapOf("pasajlar" to listOf(mapOf("metin" to "Fesheden taraf ihbar tazminatına hak kazanamaz."))))
+                args["bolum"] == "gerekce" -> Json.write(mapOf("content" to uzun.take(1800)))
+                else -> "{}"
+            }
+        }
+        val c = KendiYargiClient(cfg, http = srv)
+        val k = c.kararAra("\"ayıplı araç\"").kararlar.single()
+        val kaynak = c.kararKaynagi(k, odak = "\"ihbar tazminatına hak\" OR fesih")
+        assertTrue(kaynak.metin.startsWith("Uyuşmazlık, feshe ilişkindir."))
+        assertTrue(kaynak.metin.contains("Fesheden taraf ihbar tazminatına hak kazanamaz."))
+        assertEquals("\"ihbar tazminatına hak\" OR fesih", srv.cagrilar.last().second["aranan"])
+        assertFailsWith<BlockedQueryException> { c.kararKaynagi(k, odak = "Ayşe Kaya 12345678950") }
+    }
+
     @Test fun kararKaynagiYalnizcaSunucununVerdigiKimlikle() {
         val c = KendiYargiClient(cfg, http = Sunucu { _, _ -> "{}" })
         assertFailsWith<IllegalArgumentException> { c.kararKaynagi(KararOzet("12345678950", "", "", "", "", "")) }

@@ -49,7 +49,7 @@ import tr.avukatasistan.workflow.Summarizer
 import tr.avukatasistan.workflow.SummaryStyle
 import java.util.concurrent.CancellationException
 
-enum class Screen { HOME, DOCUMENT, SUMMARY, CHAT, DRAFT, CASELAW, SETTINGS }
+enum class Screen { HOME, DOCUMENT, SUMMARY, CHAT, DRAFT, CASELAW, SETTINGS, SURE }
 
 /** Sohbet mesajı. Metin MASKELİ saklanır; ekranda kasa ile açılır. */
 data class ChatMsg(
@@ -94,6 +94,10 @@ data class UiState(
     val kaynaklar: List<IctihatKaynagi> = emptyList(),
     /** Son aramada sunucuya gerçekten giden sorgu (daraltılmışsa kullanıcıya gösterilir). */
     val gidenSorgu: String? = null,
+    /** Kaynaklar "Kaynaklı soru" ile otomatik bulunduysa true: bir sonraki soruda yenileri aranır. */
+    val kaynakOtomatik: Boolean = false,
+    /** Otomatik kaynaklar konu tablosu dışında (Gemma arama ifadesiyle) bulunduysa true: cevaba uyarı eklenir. */
+    val kaynakTabloDisi: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -333,6 +337,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         launchTask("Gemma yazıyor", cancellable = true) { sohbetCevabi(text, useDocument) }
     }
 
+    /**
+     * Tek dokunuşla kaynaklı cevap: kaynak eklenmemişse Gemma sorudan arama ifadesi ve madde önerisi çıkarır,
+     * uygulama Kendi Yargı'da arar, en ilgili 2 kararı ve önerilen maddeleri ekler, sonra cevaplar.
+     * Sunucu ayarlı değilse ya da kaynak bulunamazsa kaynaksız cevaplar ve bunu söyler.
+     */
+    fun kaynakliSor(text: String, useDocument: Boolean) {
+        if (text.isBlank()) return
+        launchTask("Kaynak aranıyor", cancellable = true) {
+            if (_state.value.kaynaklar.isEmpty() || _state.value.kaynakOtomatik) {
+                val rapor = runCatching { otomatikKaynakBul(text) }
+                rapor.exceptionOrNull()?.let { e ->
+                    if (_state.value.kaynakOtomatik) _state.update { it.copy(kaynaklar = emptyList(), kaynakOtomatik = false) }
+                    msg("Kaynak bulunamadı (${e.message ?: "sunucu hatası"}); kaynaksız cevaplanıyor.")
+                }
+            }
+            sohbetCevabi(text, useDocument)
+        }
+    }
+
+    /** @return bulunan kaynakların kısa açıklaması (test raporu için). */
+    private fun otomatikKaynakBul(text: String): String {
+        val s = _state.value.session
+        val vault = s.vault
+        if (store.getString(SERVER)?.substringBefore('\n').isNullOrBlank()) throw IllegalStateException("Kendi Yargı sunucusu ayarlı değil")
+        val maskedQ = mask(text.trim(), s.extraNames, vault).maskedText
+        val P = tr.avukatasistan.workflow.KaynakPlani
+        // Önce elle hazırlanmış konu tablosu (hızlı ve isabetli); yoksa Gemma arama ifadesi önerir.
+        val konu = P.konu(maskedQ)
+        val plan = if (konu != null) tr.avukatasistan.workflow.KaynakPlani.Plan(konu.arama, konu.maddeler) else {
+            val m = ensureModel()
+            setBusy(Busy("Arama ifadesi çıkarılıyor", cancellable = true))
+            P.coz(m.generate(P.istem(maskedQ), 120) {})
+        }
+        if (plan.arama.isBlank()) throw IllegalStateException("arama ifadesi çıkarılamadı")
+        val c = client()
+        setBusy(Busy("Kendi Yargı'da aranıyor: ${plan.arama}", cancellable = true))
+        var kararlar = emptyList<KararOzet>()
+        var giden = ""
+        for (q in tr.avukatasistan.workflow.KaynakPlani.genisletmeler(plan.arama)) {
+            giden = SorguIyilestirici.iyilestir(q)
+            kararlar = c.kararAra(giden, "yargitay", 1, vault).kararlar
+            if (kararlar.isNotEmpty()) break
+        }
+        // İlk 5 sonucun gerekçesi alınır, soruyla en çok örtüşen 2 karar seçilir (arama sonuçları tarihe göre sıralı geliyor).
+        setBusy(Busy("Kararlar okunuyor (${minOf(5, kararlar.size)})", cancellable = true))
+        val odak = P.odak(plan.arama, konu)
+        val adaylar = kararlar.take(5).mapNotNull { k -> runCatching { c.kararKaynagi(k, odak = odak) }.getOrNull() }
+        val secilen = adaylar.sortedByDescending { P.puan(it.metin, maskedQ) }.take(2)
+        val eklenen = secilen.toMutableList()
+        plan.maddeler.forEach { (kn, mn) ->
+            runCatching { c.kanunMaddesi(kn, mn) }.getOrNull()
+                ?.takeIf { konu != null || P.maddeIlgili(it, plan.arama) }
+                ?.let { eklenen += it }
+        }
+        if (eklenen.isEmpty()) throw IllegalStateException("\"$giden\" için sonuç yok")
+        _state.update { it.copy(kaynaklar = eklenen, kaynakOtomatik = true, kaynakTabloDisi = konu == null) }
+        return "Konu: ${konu?.ad ?: "tabloda yok (Gemma)"} | Arama: $giden | Madde: ${plan.maddeler.joinToString { "${it.first}/${it.second}" }.ifBlank { "yok" }}" +
+            " | Seçilen: " + secilen.joinToString { "${it.kunye} (puan ${P.puan(it.metin, maskedQ)})" }
+    }
+
     /** Soruyu maskeler, kaynaklar ve belgeyle istemi kurar, cevabı üretip denetler ve sohbete ekler. */
     private fun sohbetCevabi(text: String, useDocument: Boolean): ChatMsg {
         val s = _state.value.session
@@ -356,7 +420,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(chatStreaming = vault.unmask(partial)) }
             }.trim()
             val d = CevapDenetimi.denetle(raw, vault, kaynaklar, SoruBolucu.bol(maskedQ).size)
-            val cevap = ChatMsg(false, d.metin, d.uyarilar, kaynaklar.size)
+            val ekUyari = if (_state.value.kaynakOtomatik && _state.value.kaynakTabloDisi && kaynaklar.isNotEmpty())
+                listOf("Kaynaklar otomatik arandı ve konu tablosunda yok; kararlar soruyla ilgisiz olabilir. Künyeleri İçtihat ekranından kontrol edin.") else emptyList()
+            val cevap = ChatMsg(false, d.metin, d.uyarilar + ekUyari, kaynaklar.size)
             _state.update { it.copy(chat = it.chat + cevap) }
             if (s.hasDocument) store.put(SESSION, _state.value.session.serialize())
             return cevap
@@ -385,7 +451,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             fun tek(ad: String) = hepsi(ad).firstOrNull().orEmpty()
             _state.update { it.copy(chat = emptyList(), kaynaklar = emptyList()) }
             rapor.append("=== Senaryo ${i + 1} ===\n")
-            if (tek("kaynaksiz") != "evet") {
+            if (tek("otomatik") == "evet") {
+                // "Kaynaklı soru" akışı: Gemma arama ifadesini ve maddeleri kendisi çıkarır.
+                val t0 = System.currentTimeMillis()
+                rapor.append(runCatching { otomatikKaynakBul(tek("soru")) }.getOrElse { "Otomatik kaynak bulunamadı: ${it.message}" })
+                rapor.append(" (${(System.currentTimeMillis() - t0) / 1000} sn)\n")
+            } else if (tek("kaynaksiz") != "evet") {
                 val arama = tek("arama")
                 if (arama.isNotBlank()) {
                     val giden = SorguIyilestirici.iyilestir(arama)
@@ -494,7 +565,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.kaynaklar.any { it.kunye == kunye }) { msg("Bu karar zaten ekli."); return@launchTask }
         if (_state.value.kaynaklar.size >= AZAMI_KAYNAK) { msg("En çok $AZAMI_KAYNAK kaynak eklenebilir (modelin bağlamı sınırlı)."); return@launchTask }
         val kaynak = client().kararKaynagi(k)
-        _state.update { it.copy(kaynaklar = it.kaynaklar + kaynak) }
+        _state.update { it.copy(kaynaklar = it.kaynaklar + kaynak, kaynakOtomatik = false) }
         msg("Sohbete eklendi: ${kaynak.kunye}")
     }
 
@@ -503,13 +574,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.kaynaklar.size >= AZAMI_KAYNAK) { msg("En çok $AZAMI_KAYNAK kaynak eklenebilir (modelin bağlamı sınırlı)."); return@launchTask }
         val kaynak = client().kanunMaddesi(kanunNo, maddeNo)
         if (_state.value.kaynaklar.any { it.kunye == kaynak.kunye }) { msg("Bu madde zaten ekli."); return@launchTask }
-        _state.update { it.copy(kaynaklar = it.kaynaklar + kaynak) }
+        _state.update { it.copy(kaynaklar = it.kaynaklar + kaynak, kaynakOtomatik = false) }
         msg("Sohbete eklendi: ${kaynak.kunye}")
     }
 
     fun kaynakCikar(kunye: String) = _state.update { it.copy(kaynaklar = it.kaynaklar.filterNot { k -> k.kunye == kunye }) }
 
-    fun kaynaklariTemizle() = _state.update { it.copy(kaynaklar = emptyList()) }
+    fun kaynaklariTemizle() = _state.update { it.copy(kaynaklar = emptyList(), kaynakOtomatik = false) }
 
     // ---------- Öz test (uydurma örnek dilekçeyle) ----------
 

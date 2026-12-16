@@ -57,18 +57,21 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
     val s = st.session
     var useDoc by rememberSaveable { mutableStateOf(true) }
     var input by rememberSaveable { mutableStateOf("") }
+    // Kendi Yargı ile kaynaklı cevap: sunucu ayarlıysa varsayılan açık.
+    var kaynakli by rememberSaveable { mutableStateOf(true) }
+    val kaynakliAcik = kaynakli && st.serverUrl.isNotBlank()
     val listState = rememberLazyListState()
     val count = st.chat.size + (if (st.chatStreaming != null) 1 else 0)
     LaunchedEffect(count, st.chatStreaming?.length) { if (count > 0) listState.animateScrollToItem(count - 1) }
 
-    fun send(text: String) {
+    fun send(text: String, kaynakIste: Boolean = kaynakliAcik) {
         if (text.isBlank() || busy) return
-        vm.chatSend(text, useDoc)
+        if (kaynakIste) vm.kaynakliSor(text, useDoc) else vm.chatSend(text, useDoc)
         input = ""
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Sohbet", "Gemma 4 · telefonda · internetsiz") {
+        ScreenHeader("Sohbet", if (kaynakliAcik) "Gemma 4 · telefonda · kaynaklar Kendi Yargı'dan" else "Gemma 4 · telefonda · internetsiz") {
             if (st.chat.isNotEmpty()) IconButton(onClick = vm::chatClear, enabled = !busy) { Icon(Ikon.Arti, "Yeni sohbet", tint = Renk.Murekkep) }
         }
         Surface(
@@ -93,12 +96,17 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
             Row(Modifier.padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ikon.Ara, null, Modifier.size(16.dp), tint = Renk.Lacivert)
                 Text(
-                    if (st.kaynaklar.isEmpty()) "Kaynak yok: İçtihat ekranından karar ve kanun maddesi ekleyin"
-                    else "Kaynak: " + st.kaynaklar.joinToString("; ") { it.kunye },
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 12.dp), maxLines = 2,
+                    when {
+                        st.serverUrl.isBlank() -> "Kendi Yargı sunucusu ayarlı değil: cevaplar kaynaksız (zayıf)"
+                        st.kaynaklar.isNotEmpty() && !(kaynakliAcik && st.kaynakOtomatik) -> "Kaynak: " + st.kaynaklar.joinToString("; ") { it.kunye }
+                        kaynakliAcik -> "Kaynaklı: her soruda Kendi Yargı'da karar ve madde aranır" +
+                            (if (st.kaynaklar.isNotEmpty()) " (son: " + st.kaynaklar.joinToString("; ") { it.kunye } + ")" else "")
+                        else -> "Kaynaksız: cevap yalnızca modelin bilgisine dayanır (zayıf)"
+                    },
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 12.dp), maxLines = 3,
                 )
-                if (st.kaynaklar.isEmpty()) TextButton(onClick = { vm.go(Screen.CASELAW) }, enabled = !busy) { Text("Ekle") }
-                else TextButton(onClick = vm::kaynaklariTemizle, enabled = !busy) { Text("Temizle") }
+                if (st.kaynaklar.isNotEmpty() && !st.kaynakOtomatik) TextButton(onClick = vm::kaynaklariTemizle, enabled = !busy) { Text("Temizle") }
+                else if (st.serverUrl.isNotBlank()) Switch(checked = kaynakli, onCheckedChange = { kaynakli = it })
             }
         }
 
@@ -138,7 +146,8 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
 
         HorizontalDivider(color = Renk.Cizgi)
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(HazirSorular) { q -> ChoiceChip(q, false) { send(q) } }
+            // Hazır sorular açık belgeyle ilgili: Kendi Yargı araması yapılmaz.
+            items(HazirSorular) { q -> ChoiceChip(q, false) { send(q, kaynakIste = false) } }
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(

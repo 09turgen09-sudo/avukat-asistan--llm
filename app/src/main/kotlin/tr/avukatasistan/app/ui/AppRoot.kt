@@ -51,7 +51,7 @@ private val Sekmeler = listOf(
 /** Alt menüde hangi sekmenin seçili görüneceği. */
 private fun Screen.sekme(): Screen = when (this) {
     Screen.SUMMARY -> Screen.DOCUMENT
-    Screen.SETTINGS -> Screen.HOME
+    Screen.SETTINGS, Screen.SURE -> Screen.HOME
     else -> this
 }
 
@@ -110,6 +110,7 @@ fun AppRoot(vm: AppViewModel) {
                         Screen.DRAFT -> DraftScreen(st, vm)
                         Screen.CASELAW -> CaseLawScreen(st, vm)
                         Screen.SETTINGS -> SettingsScreen(st, vm)
+                        Screen.SURE -> SureScreen(vm)
                     }
                 }
             }
@@ -193,6 +194,10 @@ private fun HomeScreen(st: UiState, vm: AppViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Kisayol("Gemma ile sohbet", "İnternetsiz", Ikon.Sohbet, Modifier.weight(1f)) { vm.go(Screen.CHAT) }
                 Kisayol("İçtihat ara", "Kendi sunucunuz", Ikon.Ara, Modifier.weight(1f)) { vm.go(Screen.CASELAW) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Kisayol("Süre hesapla", "İstinaf · temyiz · itiraz", Ikon.Saat, Modifier.weight(1f)) { vm.go(Screen.SURE) }
+                Kisayol("Kaynaklı soru", "Gemma + Kendi Yargı", Ikon.Terazi, Modifier.weight(1f)) { vm.go(Screen.CHAT) }
             }
             Text(
                 "Belgeler yalnızca bu telefonda işlenir. İnternete yalnızca içtihat aramasında, yalnızca sizin sunucunuza ve kişisel veri içermeyen sorgu gider. Claude'a yalnızca siz paylaşırsanız ve yalnızca maskeli metin gider.",
