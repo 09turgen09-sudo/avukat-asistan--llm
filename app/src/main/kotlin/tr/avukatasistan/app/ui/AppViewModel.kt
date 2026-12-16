@@ -50,7 +50,7 @@ import tr.avukatasistan.workflow.Summarizer
 import tr.avukatasistan.workflow.SummaryStyle
 import java.util.concurrent.CancellationException
 
-enum class Screen { HOME, DOCUMENT, SUMMARY, CHAT, DRAFT, CASELAW, SETTINGS, SURE }
+enum class Screen { HOME, DOCUMENT, SUMMARY, CHAT, DRAFT, CASELAW, SETTINGS, SURE, SERI }
 
 /** Sohbet mesajı. Metin MASKELİ saklanır; ekranda kasa ile açılır. */
 data class ChatMsg(
@@ -99,6 +99,25 @@ data class UiState(
     val kaynakOtomatik: Boolean = false,
     /** Otomatik kaynaklar konu tablosu dışında (Gemma arama ifadesiyle) bulunduysa true: cevaba uyarı eklenir. */
     val kaynakTabloDisi: Boolean = false,
+    /** Kayıtlı seri davalar (şifreli saklanır). */
+    val seriler: List<tr.avukatasistan.seri.SeriKaydi> = emptyList(),
+    /** Yeni seri kurulurken doldurulan bilgiler. */
+    val seriKurulum: SeriKurulum? = null,
+    /** Açık serinin kimliği ve toplu işlem sonuçları (yalnızca bellekte). */
+    val aktifSeriId: String? = null,
+    val seriSonuclari: List<tr.avukatasistan.seri.SeriSonuc> = emptyList(),
+)
+
+/** Yeni seri kurulumu: örnek dava dilekçesi, Claude'un nihai cevabı ve avukatın onayladığı bilgiler. */
+data class SeriKurulum(
+    val ad: String = "",
+    val davaAdi: String = "",
+    val davaMetni: String = "",
+    val cevapAdi: String = "",
+    val cevapMetni: String = "",
+    val alanlar: Map<tr.avukatasistan.seri.Alan, String> = emptyMap(),
+    /** Her bilginin cevap dilekçesinde kaç yerde bulunduğu (0 ise o bilgi cevapta değiştirilmez). */
+    val bulunan: Map<tr.avukatasistan.seri.Alan, Int> = emptyMap(),
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -117,8 +136,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val s = store.get(SESSION)?.let { runCatching { Session.deserialize(it) }.getOrNull() }
             val server = store.getString(SERVER)?.split('\n')
+            val seriler = store.get(SERILER)?.let { runCatching { tr.avukatasistan.seri.SeriKaydi.oku(it) }.getOrNull() }.orEmpty()
             _state.update {
                 it.copy(
+                    seriler = seriler,
                     session = s ?: Session(),
                     serverUrl = server?.getOrNull(0).orEmpty(),
                     serverTokenSet = !server?.getOrNull(1).isNullOrBlank(),
@@ -601,6 +622,128 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(selfTestReport = report) }
     }
 
+    // ---------- Seri dava ----------
+    // Dil modeli kullanılmaz; kıyaslama ve bilgi değiştirme kesin kurallarla yapılır (tr.avukatasistan.seri).
+
+    fun seriYeni() = _state.update { it.copy(seriKurulum = SeriKurulum(), aktifSeriId = null, seriSonuclari = emptyList()) }
+
+    fun seriKurulumKapat() = _state.update { it.copy(seriKurulum = null) }
+
+    fun seriAdi(ad: String) = _state.update { st -> st.copy(seriKurulum = st.seriKurulum?.copy(ad = ad)) }
+
+    fun seriDavaSec(uri: Uri) = launchTask("Örnek dava dilekçesi okunuyor") {
+        val l = loader.load(uri) { s -> setBusy(Busy(s)) }
+        if (l.doc.text.isBlank()) throw IllegalStateException("Belgede okunabilir metin bulunamadı.")
+        _state.update { st -> st.copy(seriKurulum = seriKurulumYenile(st.seriKurulum!!.copy(davaAdi = l.name, davaMetni = l.doc.text), true)) }
+    }
+
+    fun seriCevapSec(uri: Uri) = launchTask("Cevap dilekçesi okunuyor") {
+        val l = loader.load(uri) { s -> setBusy(Busy(s)) }
+        if (l.doc.text.isBlank()) throw IllegalStateException("Belgede okunabilir metin bulunamadı.")
+        _state.update { st -> st.copy(seriKurulum = seriKurulumYenile(st.seriKurulum!!.copy(cevapAdi = l.name, cevapMetni = l.doc.text), true)) }
+    }
+
+    fun seriCevapYapistir(metin: String) = _state.update { st ->
+        st.copy(seriKurulum = seriKurulumYenile(st.seriKurulum!!.copy(cevapAdi = "Yapıştırılan metin", cevapMetni = metin.trim()), true))
+    }
+
+    fun seriKurulumAlan(alan: tr.avukatasistan.seri.Alan, deger: String) = _state.update { st ->
+        val k = st.seriKurulum ?: return@update st
+        st.copy(seriKurulum = seriKurulumYenile(k.copy(alanlar = k.alanlar + (alan to deger)), false))
+    }
+
+    /** Bilgileri (istenirse yeniden) çeker ve her bilginin cevapta kaç yerde geçtiğini hesaplar. */
+    private fun seriKurulumYenile(k: SeriKurulum, yenidenCek: Boolean): SeriKurulum {
+        if (k.davaMetni.isBlank() || k.cevapMetni.isBlank()) return k
+        val alanlar = if (yenidenCek) tr.avukatasistan.seri.SeriKaydi.ornekAlanlari(k.davaMetni, k.cevapMetni) else k.alanlar
+        val temiz = alanlar.filterValues { it.isNotBlank() }
+        return k.copy(alanlar = alanlar, bulunan = tr.avukatasistan.seri.SablonMotoru.olustur(k.cevapMetni, temiz).bulunan)
+    }
+
+    fun seriKaydet() {
+        val k = _state.value.seriKurulum ?: return
+        val ad = k.ad.trim().ifBlank { k.davaAdi.substringBeforeLast('.') }
+        val (seri, bulunan) = tr.avukatasistan.seri.SeriKaydi.kur(ad, k.davaMetni, k.cevapMetni, k.alanlar.filterValues { it.isNotBlank() }, System.currentTimeMillis())
+        if ((bulunan[tr.avukatasistan.seri.Alan.AD] ?: 0) == 0) { msg("Davacının adı cevap dilekçesinde bulunamadı; adı cevapta yazıldığı gibi düzeltin."); return }
+        val liste = _state.value.seriler + seri
+        store.put(SERILER, tr.avukatasistan.seri.SeriKaydi.yaz(liste))
+        _state.update { it.copy(seriler = liste, seriKurulum = null, aktifSeriId = seri.id, seriSonuclari = emptyList()) }
+        msg("Seri kaydedildi: ${seri.ad}")
+    }
+
+    fun seriSil(id: String) {
+        val liste = _state.value.seriler.filterNot { it.id == id }
+        store.put(SERILER, tr.avukatasistan.seri.SeriKaydi.yaz(liste))
+        _state.update { it.copy(seriler = liste, aktifSeriId = if (it.aktifSeriId == id) null else it.aktifSeriId, seriSonuclari = if (it.aktifSeriId == id) emptyList() else it.seriSonuclari) }
+    }
+
+    fun seriAc(id: String) = _state.update { it.copy(aktifSeriId = id, seriSonuclari = emptyList(), seriKurulum = null) }
+
+    fun seriKapat() = _state.update { it.copy(aktifSeriId = null, seriSonuclari = emptyList()) }
+
+    private fun aktifSeri() = _state.value.seriler.firstOrNull { it.id == _state.value.aktifSeriId }
+
+    /** Seçilen dava dilekçelerini sırayla okur, örnekle kıyaslar ve cevaplarını hazırlar. */
+    fun seriTopluIsle(uris: List<Uri>) = launchTask("Dava dilekçeleri işleniyor", cancellable = true) {
+        val seri = aktifSeri() ?: return@launchTask
+        uris.forEachIndexed { i, uri ->
+            setBusy(Busy("Dilekçe ${i + 1}/${uris.size} okunuyor", i + 1, uris.size, cancellable = true))
+            val sonuc = runCatching {
+                val l = loader.load(uri) { }
+                if (l.doc.text.isBlank()) throw IllegalStateException("okunabilir metin yok")
+                tr.avukatasistan.seri.SeriSonuc.isle(seri, l.name, l.doc.text)
+            }.getOrElse { e ->
+                tr.avukatasistan.seri.SeriSonuc(
+                    uri.lastPathSegment ?: "belge", emptyMap(),
+                    tr.avukatasistan.seri.Kiyas(tr.avukatasistan.seri.Kiyas.Durum.FARKLI, 0.0, emptyList()),
+                    tr.avukatasistan.seri.SablonMotoru.Doldurma("", emptyList(), emptyList()), hata = e.message ?: "okunamadı",
+                )
+            }
+            _state.update { it.copy(seriSonuclari = it.seriSonuclari + sonuc) }
+        }
+        val s = _state.value.seriSonuclari
+        msg("${uris.size} dilekçe işlendi: ${s.count { it.kiyas.durum == tr.avukatasistan.seri.Kiyas.Durum.AYNI && it.hata == null }} aynı, " +
+            "${s.count { it.kiyas.durum != tr.avukatasistan.seri.Kiyas.Durum.AYNI || it.hata != null }} fark ya da hata.")
+    }
+
+    fun seriSonucAlan(index: Int, alan: tr.avukatasistan.seri.Alan, deger: String) {
+        val seri = aktifSeri() ?: return
+        _state.update { st -> st.copy(seriSonuclari = st.seriSonuclari.mapIndexed { i, r -> if (i == index) r.guncelle(seri, alan, deger) else r }) }
+    }
+
+    /** Aynı bilgiyi (ör. mahkeme) bu toplu işlemdeki bütün dilekçelere uygular. */
+    fun seriTumuneUygula(alan: tr.avukatasistan.seri.Alan, deger: String) {
+        val seri = aktifSeri() ?: return
+        if (deger.isBlank()) return
+        _state.update { st -> st.copy(seriSonuclari = st.seriSonuclari.map { r -> if (r.hata == null) r.guncelle(seri, alan, deger) else r }) }
+    }
+
+    fun seriYineDeUret(index: Int) = _state.update { st ->
+        st.copy(seriSonuclari = st.seriSonuclari.mapIndexed { i, r -> if (i == index) r.copy(onaylandi = true) else r })
+    }
+
+    fun seriSonuclariTemizle() = _state.update { it.copy(seriSonuclari = emptyList()) }
+
+    /** Hazır olan cevapları seçilen klasöre Word ya da UDF olarak yazar. */
+    fun seriKlasoreKaydet(agac: Uri, udf: Boolean) = launchTask("Cevap dilekçeleri kaydediliyor") {
+        val cr = getApplication<Application>().contentResolver
+        val kok = android.provider.DocumentsContract.buildDocumentUriUsingTree(agac, android.provider.DocumentsContract.getTreeDocumentId(agac))
+        val hazir = _state.value.seriSonuclari.filter { it.hazir }
+        var yazilan = 0
+        hazir.forEachIndexed { i, r ->
+            setBusy(Busy("Kaydediliyor ${i + 1}/${hazir.size}", i + 1, hazir.size))
+            val ad = r.dosyaAdi.substringBeforeLast('.') + "-cevap" + if (udf) ".udf" else ".docx"
+            val mime = if (udf) UDF_MIME else DOCX_MIME
+            val belge = android.provider.DocumentsContract.createDocument(cr, kok, mime, ad) ?: return@forEachIndexed
+            cr.openOutputStream(belge, "wt")?.use {
+                it.write(if (udf) tr.avukatasistan.export.UdfWriter.write(r.doldurma.metin) else tr.avukatasistan.export.DocxWriter.write(r.doldurma.metin))
+            }
+            yazilan++
+        }
+        val bekleyen = _state.value.seriSonuclari.size - hazir.size
+        msg("$yazilan cevap dilekçesi kaydedildi." + if (bekleyen > 0) " $bekleyen dilekçe bekliyor (fark onayı ya da eksik bilgi)." else "")
+    }
+
     // ---------- Genel ----------
 
     fun cancel() {
@@ -648,5 +791,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val SESSION = "oturum.bin"
         const val SERVER = "sunucu.bin"
         const val AZAMI_KAYNAK = 4
+        const val SERILER = "seriler.bin"
     }
 }
