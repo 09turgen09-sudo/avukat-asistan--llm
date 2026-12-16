@@ -69,8 +69,16 @@ fun DocumentScreen(st: UiState, vm: AppViewModel) {
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${s.vault.size} kişisel veri maskelendi", style = MaterialTheme.typography.titleSmall)
-                if (st.maskCounts.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    st.maskCounts.entries.sortedByDescending { it.value }.forEach { (k, v) ->
+                // Başlıktaki sayı farklı değer sayısı; türlere göre dökümü de aynı şekilde (kasadaki etiketlerden) sayılır.
+                // Önce geçiş sayısı gösteriliyordu: "18 kişisel veri" altında toplamı 22 tutan rozetler çıkıyordu.
+                val turSayilari = remember(s.vault.size) {
+                    s.vault.entries().keys.mapNotNull { etiket ->
+                        val tag = etiket.trim('[', ']').substringBeforeLast('_')
+                        tr.avukatasistan.mask.EntityType.entries.firstOrNull { it.tag == tag }
+                    }.groupingBy { it }.eachCount()
+                }
+                if (turSayilari.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    turSayilari.entries.sortedByDescending { it.value }.forEach { (k, v) ->
                         Text(
                             "${k.aciklama} ${v}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = Renk.Lacivert,
                             modifier = Modifier.background(Renk.LacivertAcik, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp),

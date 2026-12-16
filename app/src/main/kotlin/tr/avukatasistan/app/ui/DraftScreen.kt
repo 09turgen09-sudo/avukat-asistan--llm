@@ -63,9 +63,13 @@ fun DraftScreen(st: UiState, vm: AppViewModel) {
             (1..3).forEach { i -> Box(Modifier.weight(1f).height(4.dp).background(if (i <= step) Renk.Lacivert else Renk.CizgiKoyu, RoundedCornerShape(2.dp))) }
         }
         when (step) {
+            // ScreenColumn tüm yüksekliği kaplıyor: kendi ağırlıklı kutusunda olmazsa alttaki "Devam" düğmesi
+            // ekranın dışında kalıyordu (telefon testinde 1. adımdan ilerlenemiyordu).
             1 -> Column(Modifier.weight(1f)) {
-                ScreenColumn {
-                    TemplateBrowser(templateId, { templateId = it.id })
+                Column(Modifier.weight(1f)) {
+                    ScreenColumn {
+                        TemplateBrowser(templateId, { templateId = it.id })
+                    }
                 }
                 Footer { PrimaryButton("Devam: ${t.ad}", { step = 2 }, Modifier.fillMaxWidth()) }
             }
