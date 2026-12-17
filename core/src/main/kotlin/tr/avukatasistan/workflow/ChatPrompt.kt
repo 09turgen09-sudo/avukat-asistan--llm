@@ -19,9 +19,12 @@ object ChatPrompt {
     const val GECMIS_BUTCESI = 2400
     const val MESAJ_BUTCESI = 700
     /** Kaynaklar (karar + madde) için toplam bütçe. Kaynak varken belge ve geçmiş kısalır. */
-    const val KAYNAK_BUTCESI = 4800
-    const val KAYNAKLI_BELGE_BUTCESI = 1200
-    const val KAYNAKLI_GECMIS_BUTCESI = 1000
+    const val KAYNAK_BUTCESI = 5400
+    /** Uygulama notu ve kanun maddesi kısa ve yoğun: kesilmesin diye önce bunlara yer ayrılır, kalan kararlara bölünür. */
+    const val NOT_BUTCESI = 1400
+    const val MADDE_BUTCESI = 1100
+    const val KAYNAKLI_BELGE_BUTCESI = 800
+    const val KAYNAKLI_GECMIS_BUTCESI = 600
 
     fun build(
         maskedContext: String,
@@ -47,14 +50,25 @@ object ChatPrompt {
         if (kaynakli) {
             sb.append("Yalnızca aşağıdaki KAYNAKLAR'a dayanarak cevap ver. KAYNAKLAR'da geçmeyen kanun maddesi, karar numarası ya da tarih yazma. ")
             sb.append("Bir hükmü hangi kaynak söylüyorsa onu göster; genel ilke anlatan kaynağı somut hükmün dayanağı yapma. ")
-            sb.append("Süre, oran ve tutar gibi sayıları kanun metninden al; karar metni farklı bir sayı söylüyorsa kanundakini yaz ve farkı belirt. Kaynaklar bir soruyu cevaplamıyorsa \"kaynaklarda yok\" de.\n\n")
+            sb.append("Süre, oran ve tutar gibi sayıları kanun metninden al; karar metni farklı bir sayı söylüyorsa kanundakini yaz ve farkı belirt. Kaynaklar bir soruyu cevaplamıyorsa \"kaynaklarda yok\" de.\n")
+            if (kaynaklar.any { it.tur == IctihatKaynagi.Tur.NOT }) {
+                sb.append("UYGULAMA NOTU doğrulanmış temel kuralları, süreleri ve şartları özetler: cevabını önce ona dayandır, kararları ve kanun metnini onu desteklemek için kullan. ")
+                sb.append("Nottaki ilgili süre, şart, dava şartı (arabuluculuk, idareye ya da sigortaya başvuru) ve içtihadı birleştirme kararını cevapta mutlaka söyle.\n")
+            }
+            sb.append("Bir kararın konusu sorudan farklıysa (başka bir kanun, başka bir uyuşmazlık) o kararı kullanma.\n\n")
             sb.append("KAYNAKLAR:\n")
-            val pay = (KAYNAK_BUTCESI / kaynaklar.size).coerceAtLeast(600)
+            val notlar = kaynaklar.filter { it.tur == IctihatKaynagi.Tur.NOT }
+            val maddeler = kaynaklar.filter { it.tur == IctihatKaynagi.Tur.MEVZUAT }
+            val kararlar = kaynaklar.filter { it.tur == IctihatKaynagi.Tur.KARAR }
+            val sabit = notlar.sumOf { minOf(it.metin.length, NOT_BUTCESI) } + maddeler.sumOf { minOf(it.metin.length, MADDE_BUTCESI) }
+            val kararPayi = if (kararlar.isEmpty()) 0 else ((KAYNAK_BUTCESI - sabit) / kararlar.size).coerceAtLeast(700)
             var kalan = KAYNAK_BUTCESI
             kaynaklar.forEachIndexed { i, k ->
                 if (kalan <= 200) return@forEachIndexed
+                val pay = when (k.tur) { IctihatKaynagi.Tur.NOT -> NOT_BUTCESI; IctihatKaynagi.Tur.MEVZUAT -> MADDE_BUTCESI; IctihatKaynagi.Tur.KARAR -> kararPayi }
                 val metin = cut(k.metin, minOf(pay, kalan))
-                sb.append("KAYNAK ").append(i + 1).append(if (k.tur == IctihatKaynagi.Tur.MEVZUAT) " (kanun metni): " else " (karar): ").append(k.kunye).append("\n").append(metin).append("\n\n")
+                val etiket = when (k.tur) { IctihatKaynagi.Tur.MEVZUAT -> " (kanun metni): "; IctihatKaynagi.Tur.NOT -> " (UYGULAMA NOTU): "; IctihatKaynagi.Tur.KARAR -> " (karar): " }
+                sb.append("KAYNAK ").append(i + 1).append(etiket).append(k.kunye).append("\n").append(metin).append("\n\n")
                 kalan -= metin.length
             }
         } else {
@@ -70,10 +84,11 @@ object ChatPrompt {
             past.forEach { (user, text) -> sb.append(if (user) "Avukat: " else "Yardımcı: ").append(cut(text, MESAJ_BUTCESI)).append('\n') }
         }
         if (kaynakli) {
-            sb.append("\nNASIL CEVAPLAYACAKSIN: Düz yazıyla cevap ver. Tek kelimelik genel bir evet/hayır ile başlama; her istenen şey için hükmü ayrı söyle (alır/alamaz, açılabilir/açılamaz ve nedeni). ")
-            sb.append("Soru birden çok şey soruyorsa (ör. iki ayrı tazminat, hak ve süre) her birini ayrı cümleyle cevapla, hiçbirini atlama. ")
-            sb.append("Her hükmün arkasına parantez içinde dayanağını yaz: kanun maddesini ve onu söyleyen kararın künyesini KAYNAKLAR'daki başlıktan aynen kopyala. ")
-            sb.append("Kısa tut: en fazla 8 cümle, aynı cümleyi tekrarlama. En sonda \"Dayanak:\" satırında kullandığın kanun maddelerini ve karar künyelerini tam olarak listele.\n")
+            sb.append("\nNASIL CEVAPLAYACAKSIN: Üç bölüm yaz.\n")
+            sb.append("Sonuç: her istenen şey için hükmü ayrı cümleyle söyle (alır/alamaz, açılabilir/açılamaz ve nedeni). Tek kelimelik genel bir evet/hayır ile başlama. Soru birden çok şey soruyorsa (ör. iki ayrı tazminat, hak ve süre) hiçbirini atlama.\n")
+            sb.append("Şartlar ve süreler: kaynaklardaki dava açma süresi, zamanaşımı, ön başvuru ya da arabuluculuk şartı, ispat yükü gibi bilinmesi gerekenleri madde madde yaz; kaynaklarda yoksa bu bölümü yazma.\n")
+            sb.append("Dayanak: kullandığın kanun maddelerini, uygulama notunu ve karar künyelerini KAYNAKLAR'daki başlıktan aynen kopyalayarak listele.\n")
+            sb.append("Her hükmün arkasına parantez içinde dayanağını yaz. Sorunun konusu dışındaki hükümleri (ör. maddenin ilgisiz fıkraları) yazma. Aynı cümleyi tekrarlama; en fazla 10 cümle.\n")
         }
         if (sorular.size > 1) sb.append("\nAvukatın ${sorular.size} sorusu var; her birini kendi numarasıyla cevapla.\n")
         sb.append("\nAvukat: ")
@@ -100,7 +115,9 @@ object ChatPrompt {
      * (ör. kullanım bedeli mahsup edilmez) atlıyordu; sayıları kanundan alma kuralı süre hatasını zaten önlüyor.
      * Cevap denetimi de aynı sırayı kullanmalı ("KAYNAK 2" künyeye çevrilirken).
      */
-    fun sirala(kaynaklar: List<IctihatKaynagi>) = kaynaklar.sortedBy { it.tur == IctihatKaynagi.Tur.MEVZUAT }
+    fun sirala(kaynaklar: List<IctihatKaynagi>) = kaynaklar.sortedBy {
+        when (it.tur) { IctihatKaynagi.Tur.NOT -> 0; IctihatKaynagi.Tur.KARAR -> 1; IctihatKaynagi.Tur.MEVZUAT -> 2 }
+    }
 
     private fun cut(s: String, max: Int) = if (s.length <= max) s.trim() else s.take(max).trimEnd() + " …"
 }

@@ -5,7 +5,8 @@ package tr.avukatasistan.net
  * [kunye] cevapta aynen kullanılması istenen tanıtıcıdır ("Yargıtay 3. Hukuk Dairesi, E. 2026/186, K. 2026/3938, T. 18.06.2026").
  */
 data class IctihatKaynagi(val kunye: String, val metin: String, val tur: Tur) {
-    enum class Tur { KARAR, MEVZUAT }
+    /** NOT: konu tablosundaki doğrulanmış uygulama notu (temel ilke, süreler, şartlar; bkz. KonuNotlari). */
+    enum class Tur { KARAR, MEVZUAT, NOT }
 }
 
 /** Kendi Yargı araç çıktılarını (JSON metni) modele verilecek düz metne çevirir. */

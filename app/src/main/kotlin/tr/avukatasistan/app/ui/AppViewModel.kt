@@ -491,8 +491,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val anlamsalKararlar = anlamsal.getOrNull().orEmpty()
         if (anlamsalKararlar.isNotEmpty()) {
             // Sunucu zaten anlamca sıraladı: en yakın 3 kararın gerekçesi okunur, ilk 2'si kaynak olur.
-            setBusy(Busy("Kararlar okunuyor (${minOf(3, anlamsalKararlar.size)})", cancellable = true))
-            secilen = anlamsalKararlar.take(3).mapNotNull { k -> runCatching { c.kararKaynagi(k, odak = odak) }.getOrNull() }.take(2)
+            setBusy(Busy("Kararlar okunuyor (${minOf(4, anlamsalKararlar.size)})", cancellable = true))
+            // Telefon testi: anlamca 1. sıradaki karar bazen sorunun kelimelerinden hiçbirini içermiyordu (puan 0).
+            // Sunucu sırası korunur, ama hiç örtüşmeyen karar, örtüşen başka karar varken elenir.
+            val okunan = anlamsalKararlar.take(4).mapNotNull { k -> runCatching { c.kararKaynagi(k, odak = odak) }.getOrNull() }
+            val ortusen = okunan.filter { P.puan(it.metin, maskedQ) > 0 }
+            secilen = (if (ortusen.size >= 2) ortusen else ortusen + (okunan - ortusen.toSet())).take(2)
         } else {
             setBusy(Busy("Anahtar kelimeyle aranıyor: ${plan.arama}", cancellable = true))
             var kararlar = emptyList<KararOzet>()
@@ -508,6 +512,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             secilen = adaylar.sortedByDescending { P.puan(it.metin, maskedQ) }.take(2)
         }
         val eklenen = secilen.toMutableList()
+        // Konu tablosundaki doğrulanmış uygulama notu (temel ilke, süreler, şartlar) en başa konur.
+        if (konu != null) tr.avukatasistan.workflow.KonuNotlari.not(konu.ad)?.let { eklenen.add(0, IctihatKaynagi("Uygulama notu: ${konu.ad}", it, IctihatKaynagi.Tur.NOT)) }
         plan.maddeler.forEach { (kn, mn) ->
             runCatching { c.kanunMaddesi(kn, mn) }.getOrNull()
                 ?.takeIf { konu != null || P.maddeIlgili(it, plan.arama) }
