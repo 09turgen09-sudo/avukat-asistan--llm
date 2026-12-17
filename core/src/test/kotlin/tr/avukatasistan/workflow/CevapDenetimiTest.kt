@@ -36,6 +36,16 @@ class CevapDenetimiTest {
         assertTrue(d.uyarilar.isEmpty())
     }
 
+    @Test fun birdenCokKaynakNumarasiCevrilir() {
+        // Telefon testi: "(KAYNAK 1, 4)" çevrilince ", 4" artığı kalıyordu.
+        val d = CevapDenetimi.denetle("Tahliye istenebilir (KAYNAK 1, 2). Süre kısadır (KAYNAK 2 ve 9).", MaskingVault(), kaynaklar, 1)
+        assertEquals(
+            "Tahliye istenebilir (Yargıtay 3. Hukuk Dairesi, E. 2024/2951, K. 2025/3118, T. 28.05.2025; 6098 sayılı Türk Borçlar Kanunu madde 352). " +
+                "Süre kısadır (6098 sayılı Türk Borçlar Kanunu madde 352).",
+            d.metin,
+        )
+    }
+
     @Test fun tekrarlananSatirlarAtilir() {
         val satir = "Ayıp oranında bedelden indirim isteme hakkı vardır (6098 sayılı Türk Borçlar Kanunu madde 352)."
         val d = CevapDenetimi.denetle("$satir\n$satir\nİkinci hüküm farklıdır ve tekrar değildir.\n$satir", MaskingVault(), kaynaklar, 1)

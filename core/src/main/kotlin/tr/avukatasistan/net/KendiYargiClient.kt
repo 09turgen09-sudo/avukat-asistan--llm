@@ -25,9 +25,13 @@ data class KararOzet(
     val kararNo: String,
     val tarih: String,
     val tur: String,
+    /** Anlamsal aramada soruya en yakın pasajın kısa alıntısı (anahtar kelime aramasında boş). */
+    val ozet: String = "",
+    /** Anlamsal benzerlik puanı (0-1); anahtar kelime aramasında null. */
+    val skor: Double? = null,
 )
 
-data class AramaSonucu(val kararlar: List<KararOzet>, val toplam: Int)
+data class AramaSonucu(val kararlar: List<KararOzet>, val toplam: Int, val anlamsal: Boolean = false)
 
 /** Gönderim, ağa çıkmadan önce engellendi. */
 class BlockedQueryException(message: String, val leaks: List<OutboundGuard.Leak>) : SecurityException(message)
@@ -52,8 +56,7 @@ class KendiYargiClient(
     private val guard: OutboundGuard = OutboundGuard(),
     private val http: HttpPost = UrlConnectionPost,
 ) {
-    private var sessionId: String? = null
-    private var nextId = 1
+    private val mcp = McpBaglanti(config, http)
     private val seenIds = HashSet<String>()
 
     /** Sorguyu denetler; sorun yoksa null, varsa okunur açıklama döner (gönderim yapılmaz). */
@@ -69,6 +72,36 @@ class KendiYargiClient(
         require(mahkeme in MAHKEMELER) { "Geçersiz mahkeme" }
         val text = callTool("karar_ara", mapOf("sorgu" to sorgu, "mahkeme" to mahkeme, "sayfa" to sayfa))
         return parseArama(text).also { r -> r.kararlar.forEach { seenIds += it.documentId } }
+    }
+
+    /**
+     * Anlamsal (semantik) arama: sunucu her anahtar ifadeyle aday kararları toplar, tam metinleri parçalara bölüp
+     * [detayliSorgu]'ya en yakın olanları sıralar. Anahtar kelime aramasının "kelimesi geçen ama konusu başka"
+     * kararlarını eler. Yavaştır (aday başına ~3.5 sn), bu yüzden aday sayısı düşük tutulur.
+     * Anahtar ifadelerin ve sorgu cümlesinin HER biri gönderilmeden önce denetlenir.
+     */
+    @Synchronized
+    fun semantikAra(
+        anahtarlar: List<String>,
+        detayliSorgu: String,
+        mahkeme: String = "hepsi",
+        sonucSayisi: Int = 10,
+        adaySayisi: Int = 15,
+        vault: MaskingVault? = null,
+    ): AramaSonucu {
+        val temiz = anahtarlar.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(6)
+        require(temiz.isNotEmpty() && detayliSorgu.isNotBlank()) { "Arama ifadesi boş" }
+        require(mahkeme in MAHKEMELER) { "Geçersiz mahkeme" }
+        val leaks = (temiz + detayliSorgu).flatMap { guard.check(operatorsuz(it), vault) }
+        if (leaks.isNotEmpty()) throw BlockedQueryException("Sorgu cihazdan çıkamaz: kişisel veri içeriyor", leaks)
+        val text = callTool(
+            "semantik_karar_ara",
+            mapOf(
+                "anahtar_kelimeler" to temiz, "detayli_sorgu" to detayliSorgu.trim().take(1000), "mahkeme" to mahkeme,
+                "sonuc_sayisi" to sonucSayisi.coerceIn(1, 30), "aday_sayisi" to adaySayisi.coerceIn(5, 60),
+            ),
+        )
+        return parseSemantik(text, mahkeme).also { r -> r.kararlar.forEach { seenIds += it.documentId } }
     }
 
     @Synchronized
@@ -124,20 +157,7 @@ class KendiYargiClient(
 
     /** Yalnızca el sıkışır (kullanıcı metni gitmez); sunucunun kendini tanıttığı adı döndürür. */
     @Synchronized
-    fun selamlas(): String {
-        sessionId = null
-        val res = rpc(
-            "initialize",
-            mapOf(
-                "protocolVersion" to "2025-06-18",
-                "capabilities" to emptyMap<String, Any>(),
-                "clientInfo" to mapOf("name" to "avukat-asistan", "version" to "0.1"),
-            ),
-        )
-        val result = res["result"] as? Map<*, *> ?: throw IOException("Sunucuya bağlanılamadı: ${errorText(res)}")
-        notify("notifications/initialized")
-        return ((result["serverInfo"] as? Map<*, *>)?.get("name") ?: "").toString().take(80)
-    }
+    fun selamlas(): String = mcp.selamlas()
 
     internal fun parseArama(text: String): AramaSonucu {
         val root = Json.parse(text) as? Map<*, *> ?: return AramaSonucu(emptyList(), 0)
@@ -155,73 +175,42 @@ class KendiYargiClient(
         return AramaSonucu(list, (root["total_records"] as? Number)?.toInt() ?: list.size)
     }
 
-    private fun callTool(name: String, args: Map<String, Any?>): String {
-        if (sessionId == null) initialize()
-        val res = rpc("tools/call", mapOf("name" to name, "arguments" to args))
-        val result = res["result"] as? Map<*, *> ?: throw IOException("Sunucu hatası: ${errorText(res)}")
-        val content = (result["content"] as? List<*>).orEmpty()
-        val text = content.mapNotNull { (it as? Map<*, *>)?.takeIf { c -> c["type"] == "text" }?.get("text")?.toString() }.joinToString("\n")
-        if (result["isError"] == true) throw IOException("Sunucu aracı hata verdi: ${text.take(300)}")
-        return text
-    }
-
-    private fun initialize() {
-        val res = rpc(
-            "initialize",
-            mapOf(
-                "protocolVersion" to "2025-06-18",
-                "capabilities" to emptyMap<String, Any>(),
-                "clientInfo" to mapOf("name" to "avukat-asistan", "version" to "0.1"),
-            ),
-        )
-        if (res["result"] == null) throw IOException("Sunucuya bağlanılamadı: ${errorText(res)}")
-        notify("notifications/initialized")
-    }
-
-    private fun rpc(method: String, params: Map<String, Any?>): Map<*, *> {
-        val id = nextId++
-        val body = Json.write(mapOf("jsonrpc" to "2.0", "id" to id, "method" to method, "params" to params))
-        val (code, headers, resp) = http.post(config.url, baseHeaders(), body)
-        headers.entries.firstOrNull { it.key.equals("mcp-session-id", true) }?.let { sessionId = it.value }
-        if (code == 404 && sessionId != null && method != "initialize") {
-            sessionId = null; initialize(); return rpc(method, params)
+    internal fun parseSemantik(text: String, mahkeme: String): AramaSonucu {
+        val root = Json.parse(text) as? Map<*, *> ?: throw IOException("Anlamsal arama yanıtı anlaşılamadı")
+        val durum = root["status"]?.toString()
+        if (durum != null && durum != "ok") throw IOException("Anlamsal arama yapılamadı: ${(root["message"] ?: root["error"] ?: durum).toString().take(200)}")
+        val list = (root["results"] as? List<*>).orEmpty().mapNotNull { d ->
+            val m = d as? Map<*, *> ?: return@mapNotNull null
+            val id = (m["document_id"] ?: m["documentId"])?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val daire = (m["court"] ?: m["kaynak_turu"] ?: m["birimAdi"])?.toString().orEmpty()
+            KararOzet(
+                documentId = id,
+                daire = daire,
+                esasNo = (m["esasNo"] ?: m["reference"])?.toString().orEmpty(),
+                kararNo = m["kararNo"]?.toString().orEmpty(),
+                tarih = (m["karar_tarihi"] ?: m["tarih"] ?: m["kararTarihiStr"])?.toString().orEmpty(),
+                tur = mahkemeTuru(mahkeme, daire),
+                ozet = m["snippet"]?.toString().orEmpty().replace(Regex("\\s+"), " ").trim().take(400),
+                skor = (m["score"] as? Number)?.toDouble(),
+            )
         }
-        if (code !in 200..299) throw IOException("Sunucu HTTP $code döndürdü")
-        return extractJson(resp, headers, id)
+        return AramaSonucu(list, (root["candidate_count"] as? Number)?.toInt() ?: list.size, anlamsal = true)
     }
 
-    private fun notify(method: String) {
-        val body = Json.write(mapOf("jsonrpc" to "2.0", "method" to method))
-        http.post(config.url, baseHeaders(), body)
-    }
-
-    private fun baseHeaders(): Map<String, String> = buildMap {
-        put("Content-Type", "application/json")
-        put("Accept", "application/json, text/event-stream")
-        put("MCP-Protocol-Version", "2025-06-18")
-        sessionId?.let { put("Mcp-Session-Id", it) }
-        if (config.bearerToken.isNotBlank()) put("Authorization", "Bearer ${config.bearerToken.trim()}")
-    }
-
-    /** Yanıt düz JSON ya da SSE ("data: {...}") olabilir. */
-    internal fun extractJson(resp: String, headers: Map<String, String>, id: Int): Map<*, *> {
-        val isSse = headers.entries.any { it.key.equals("content-type", true) && it.value.contains("event-stream") } ||
-            resp.trimStart().startsWith("event:") || resp.trimStart().startsWith("data:")
-        val candidates = if (isSse) {
-            resp.split(Regex("\\r?\\n\\r?\\n")).mapNotNull { ev ->
-                ev.lines().filter { it.startsWith("data:") }.joinToString("\n") { it.removePrefix("data:").trimStart() }.ifBlank { null }
-            }
-        } else listOf(resp)
-        for (c in candidates.asReversed()) {
-            val m = runCatching { Json.parse(c) as? Map<*, *> }.getOrNull() ?: continue
-            if ((m["id"] as? Number)?.toInt() == id) return m
-        }
-        throw IOException("Sunucu yanıtı anlaşılamadı")
-    }
-
-    private fun errorText(res: Map<*, *>) = ((res["error"] as? Map<*, *>)?.get("message") ?: "bilinmeyen").toString().take(300)
+    private fun callTool(name: String, args: Map<String, Any?>): String = mcp.cagir(name, args)
 
     companion object {
+        /** Anlamsal arama sonucunda mahkeme türü gelmiyor; künyede "Yargıtay"/"Danıştay" yazsın diye tahmin edilir. */
+        internal fun mahkemeTuru(mahkeme: String, daire: String): String = when (mahkeme) {
+            "yargitay" -> "Yargıtay"
+            "danistay" -> "Danıştay"
+            "istinaf", "yerel", "kyb" -> ""
+            else -> when {
+                Regex("^\\d+\\. (Hukuk|Ceza) Dairesi$|^(Hukuk|Ceza) Genel Kurulu$").containsMatchIn(daire.trim()) -> "Yargıtay"
+                Regex("^\\d+\\. Daire$|Dava Daireleri Kurulu").containsMatchIn(daire.trim()) -> "Danıştay"
+                else -> ""
+            }
+        }
         val MAHKEMELER = listOf("hepsi", "yargitay", "danistay", "yerel", "istinaf", "kyb")
         /** Arama işleçleri (AND/OR/NOT) kişi adı sanılmasın diye denetimden önce çıkarılır; kullanıcı metni aynen denetlenir. */
         internal fun operatorsuz(q: String) = q.replace(Regex("\\b(AND|OR|NOT)\\b"), " ")

@@ -5,7 +5,8 @@ package tr.avukatasistan.net
  * [kunye] cevapta aynen kullanılması istenen tanıtıcıdır ("Yargıtay 3. Hukuk Dairesi, E. 2026/186, K. 2026/3938, T. 18.06.2026").
  */
 data class IctihatKaynagi(val kunye: String, val metin: String, val tur: Tur) {
-    enum class Tur { KARAR, MEVZUAT }
+    /** NOT: konu tablosundaki doğrulanmış uygulama notu (temel ilke, süreler, şartlar; bkz. KonuNotlari). */
+    enum class Tur { KARAR, MEVZUAT, NOT }
 }
 
 /** Kendi Yargı araç çıktılarını (JSON metni) modele verilecek düz metne çevirir. */
@@ -80,5 +81,54 @@ object SorguIyilestirici {
         val parcalar = Regex("\"[^\"]+\"|\\S+").findAll(s).map { it.value }.toList()
         if (parcalar.size < 2) return s
         return parcalar.joinToString(" AND ")
+    }
+}
+
+/**
+ * Anlamsal arama için girdi hazırlar. Sunucu (semantik_karar_ara) aday kararları anahtar ifadelerle toplar, sonra
+ * tam cümleyle anlamca sıralar. Tek ve geniş bir ifade doğru kararı aday havuzuna hiç sokmayabiliyor; bu yüzden
+ * birkaç dar ("a AND b") ifade üretilir. Kullanıcı tırnak ya da işleç kullandıysa ifadesine dokunulmaz.
+ */
+object SemantikSorgu {
+    private val TR = java.util.Locale.forLanguageTag("tr")
+    private val OPERATOR = Regex("\\b(AND|OR|NOT)\\b")
+    private val ETIKET = Regex("\\[[^\\]]*]")
+    private val DOLGU = setOf(
+        "nedir", "olur", "olurmu", "mıdır", "midir", "mudur", "müdür", "hangi", "gibi", "için", "ancak", "veya",
+        "olan", "olarak", "eğer", "halinde", "hâlinde", "durumunda", "acaba", "nasıl", "neden", "niçin", "kadar", "sonra",
+        "önce", "şekilde", "göre", "dair", "ilgili", "ilişkin", "karar", "kararı", "kararlar", "kararları", "kararlarını",
+        "yargıtay", "danıştay", "içtihat", "içtihadı", "emsal", "bulur", "musun", "misin", "getir", "göster", "lütfen",
+        "müvekkil", "müvekkilim", "müvekkilimin", "benim", "bizim", "şimdi", "bunun", "şunu", "bunu", "diye", "daha",
+        "çok", "değil", "yoksa", "hakkında", "konusunda", "istiyorum", "yapabilir", "edebilir", "alabilir", "isteyebilir",
+        "mümkün", "kişi", "kişinin", "eden", "edilen", "yapan", "veren", "olması", "olmadan", "almak", "vermek", "olduğu", "olduğunu", "ederse", "eder", "etti", "yapılan", "verilen", "ayrıca",
+    )
+
+    /** Kullanıcının ya da Gemma'nın metninden etiket, numara ve noktalama atılmış düz cümle. */
+    fun cumle(metin: String): String = metin.replace(ETIKET, " ")
+        .replace(Regex("\\d+"), " ")
+        .replace(Regex("[\\s\\u00A0]+"), " ").trim().take(600)
+
+    /** @param ekler önce denenecek hazır ifadeler (ör. konu tablosundan). */
+    fun anahtarlar(metin: String, ekler: List<String> = emptyList()): List<String> {
+        val s = metin.trim().replace(Regex("\\s+"), " ")
+        val liste = mutableListOf<String>()
+        ekler.map { it.trim() }.filter { it.isNotBlank() }.forEach { liste += it }
+        if (OPERATOR.containsMatchIn(s) || s.count { it == '"' } >= 2) {
+            liste += s
+            Regex("\"[^\"]+\"").findAll(s).map { it.value }.filter { it.length > 6 }.forEach { liste += it }
+        } else {
+            val kelimeler = cumle(s).split(Regex("[^\\p{L}]+"))
+                .filter { it.length >= 4 && it.lowercase(TR) !in DOLGU }
+                .map { it.lowercase(TR) }.distinct().take(6)
+            when {
+                kelimeler.isEmpty() -> {}
+                kelimeler.size <= 2 -> liste += kelimeler.joinToString(" AND ")
+                else -> {
+                    liste += kelimeler.take(3).joinToString(" AND ")
+                    kelimeler.zipWithNext().take(4).forEach { (a, b) -> liste += "$a AND $b" }
+                }
+            }
+        }
+        return liste.distinct().take(5)
     }
 }

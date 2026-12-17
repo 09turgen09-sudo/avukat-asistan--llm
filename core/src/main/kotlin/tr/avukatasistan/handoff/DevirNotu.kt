@@ -53,10 +53,13 @@ object DevirNotuYazici {
         sb.appendLine("YARGI KOLU: ${(bilgi.yargiKolu ?: girdi.urun.kol.takeIf { it != YargiKolu.GENEL })?.ad ?: "belgeden çıkarılamadı"}")
         sb.appendLine("BELGE: ${bilgi.belgeTuru ?: "türü çıkarılamadı"}")
         val mahkeme = (bilgi.mahkemeler + bilgi.dosyaEtiketleri).joinToString(" · ")
-        sb.appendLine("MAHKEME / DOSYA: ${mahkeme.ifEmpty { "belgede bulunamadı" }}")
+        sb.appendLine("MAHKEME / DOSYA: ${mahkeme.ifEmpty { "belgede bulunamadı" }}${if (bilgi.dosyaEtiketleri.isEmpty()) " (esas no belgede yok, uydurulmamalı)" else ""}")
         sb.appendLine("TARİHLER: ${bilgi.tarihler.joinToString(" · ") { "${it.etiket} ${it.tarih}" }.ifEmpty { "etiketli tarih bulunamadı (OLAYLAR'a bakın)" }}")
         sb.appendLine("SÜRE: telefonda hesaplanmadı; Claude ilgili süre maddesini okuyup tebliğ tarihinden hesaplamalı.")
-        if (bilgi.tutarlar.isNotEmpty()) sb.appendLine("TUTARLAR: ${bilgi.tutarlar.joinToString(" · ")}")
+        if (bilgi.tutarKalemleri.isNotEmpty()) {
+            sb.appendLine("TUTAR KALEMLERİ (belgedeki yazımla; kalemleri birbirine karıştırma, toplamı kendin hesaplama):")
+            bilgi.tutarKalemleri.forEach { sb.appendLine("- $it") }
+        } else if (bilgi.tutarlar.isNotEmpty()) sb.appendLine("TUTARLAR: ${bilgi.tutarlar.joinToString(" · ")}")
         sb.appendLine("ATIF YAPILAN MEVZUAT: ${bilgi.mevzuat.joinToString(" · ").ifEmpty { "yok" }}")
         sb.appendLine("ATIF YAPILAN KARARLAR: ${bilgi.emsaller.joinToString(" · ").ifEmpty { "yok" }}${if (bilgi.emsaller.isNotEmpty()) " (belgede geçen; künyeler doğrulanmadı)" else ""}")
 
@@ -84,7 +87,7 @@ object DevirNotuYazici {
         sb.appendLine("## MASKELEME: ${sayim.ifEmpty { "${vault.size} değer" }} · emsal künyeleri açık, kendi dosya numarası maskeli")
 
         val metin = sb.toString().trimEnd() + "\n"
-        val sizinti = OutboundGuard().check(metin, vault).map { "${it.reason}: ${it.sample}" }
+        val sizinti = OutboundGuard().check(metin, vault).map { it.aciklama() }
         val uyarilar = PlaceholderCheck.problems(modelGovdesi, vault).map { "Modelin yazdığı ama belgede olmayan: $it" } +
             Prompts.DEVIR_BASLIKLARI.filter { govde[it].isNullOrBlank() }.map { "Model \"$it\" başlığını yazmadı" }
         val son = if (sizinti.isEmpty()) metin + "## SIZINTI KONTROLÜ: geçti\n" else metin + "## SIZINTI KONTROLÜ: KALDI (${sizinti.size})\n"

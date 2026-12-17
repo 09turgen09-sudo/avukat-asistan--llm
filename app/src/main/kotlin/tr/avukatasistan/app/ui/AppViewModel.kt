@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -38,6 +39,7 @@ import tr.avukatasistan.net.IctihatKaynagi
 import tr.avukatasistan.net.KaynakMetni
 import tr.avukatasistan.net.KararOzet
 import tr.avukatasistan.net.KendiYargiClient
+import tr.avukatasistan.net.SemantikSorgu
 import tr.avukatasistan.net.SorguIyilestirici
 import tr.avukatasistan.net.SunucuAdresi
 import tr.avukatasistan.net.ServerConfig
@@ -60,6 +62,23 @@ data class ChatMsg(
     val uyarilar: List<String> = emptyList(),
     /** Cevap verilirken kullanılan kaynak sayısı (0 = kaynaksız). */
     val kaynakSayisi: Int = 0,
+    /** Claude'dan yapıştırılan cevap (Gemma yazmadı). */
+    val claudeCevabi: Boolean = false,
+    /** Soru Claude'a gönderildi bilgisi (cevap değil). */
+    val claudeyaGitti: Boolean = false,
+    /** Büyük modelin (OpenRouter) cevabıysa model adı ve kullanım özeti. */
+    val buyukModel: String? = null,
+)
+
+/** Büyük modele gönderilmeyi bekleyen istek: avukat gidecek maskeli metni görüp onaylar. */
+data class BuyukIstek(
+    val baslik: String,
+    /** Gidecek MASKELİ metnin tamamı (sızıntı kontrolünden geçti). */
+    val metin: String,
+    val beceri: String?,
+    /** Sohbetten geldiyse soru balonunda gösterilecek maskeli soru; devir notundan geldiyse null. */
+    val maskeliSoru: String?,
+    val belgeyiKullan: Boolean,
 )
 
 enum class ModelState { NONE, NOT_LOADED, LOADING, READY, ERROR }
@@ -72,6 +91,8 @@ data class UiState(
     val modelPath: String? = null,
     val modelInfo: String = "",
     val useGpu: Boolean = false,
+    /** Ekran görüntüsü/yansıtma izni (scrcpy ile bilgisayara yansıtmak için). Kaydedilmez: uygulama açılınca hep kapalı. */
+    val ekranPaylasimi: Boolean = false,
     val session: Session = Session(),
     val maskCounts: Map<EntityType, Int> = emptyMap(),
     val busy: Busy? = null,
@@ -79,6 +100,15 @@ data class UiState(
     val draft: PetitionDraft? = null,
     val serverUrl: String = "",
     val serverTokenSet: Boolean = false,
+    /** Büyük model (OpenRouter) ayarı; anahtarın kendisi state'e konmaz. */
+    val buyukModelAdi: String = "",
+    val buyukAnahtarVar: Boolean = false,
+    val doktrinUrl: String = "",
+    val doktrinTokenSet: Boolean = false,
+    /** Onay bekleyen büyük model isteği (gönderilecek metin ekranda gösterilir). */
+    val buyukOnay: BuyukIstek? = null,
+    /** Büyük modelin son ürettiği ürün (devir notundan); özet ekranında "cevap" alanına konur. MASKELİ. */
+    val buyukUrun: String? = null,
     val search: AramaSonucu? = null,
     val decisionText: String? = null,
     val selfTestReport: String? = null,
@@ -178,9 +208,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     seriler = seriler,
                     klasorler = store.get(KLASORLER)?.let { b -> runCatching { tr.avukatasistan.dosya.DavaKlasoru.oku(b) }.getOrNull() }.orEmpty(),
                     session = s ?: Session(),
+                    draft = it.draft ?: taslakOku(),
                     serverUrl = server?.getOrNull(0).orEmpty(),
                     serverTokenSet = !server?.getOrNull(1).isNullOrBlank(),
-                )
+                ).let { st -> buyukAyariYansit(st) }
             }
         }
     }
@@ -189,6 +220,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Yeni belge ekranından "Claude ile hazırla": özet ekranına geçer ve ürünü önceden seçer. */
     fun prepareForClaude(templateId: String) = _state.update { it.copy(handoffTemplateId = templateId, screen = Screen.SUMMARY, message = null) }
+    fun uyar(metin: String) = msg(metin)
+
     fun dismissMessage() = _state.update { it.copy(message = null) }
     private fun msg(m: String) = _state.update { it.copy(message = m) }
 
@@ -218,6 +251,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshModel()
         msg("Model kopyalandı.")
     }
+
+    fun setEkranPaylasimi(on: Boolean) = _state.update { it.copy(ekranPaylasimi = on) }
 
     fun setGpu(on: Boolean) {
         models.useGpu = on
@@ -269,7 +304,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         s.vault.clear()
         val vault = MaskingVault()
         val result = mask(s.originalText, extraNames, vault)
-        setSession(s.copy(extraNames = extraNames, maskedText = result.maskedText, summaryMasked = "", bolumOzetleri = emptyList(), devirNotu = "", vault = vault), result)
+        setSession(s.copy(extraNames = extraNames, maskedText = result.maskedText, summaryMasked = "", bolumOzetleri = emptyList(), devirNotu = "", urunMetni = "", vault = vault), result)
         _state.update { it.copy(devir = null, chat = emptyList(), chatStreaming = null) } // etiketler yeniden numaralandı: eski sohbet yanlış isim gösterirdi
     }
 
@@ -315,7 +350,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         avukatNotu: String = "",
         /** Sunucu ayarlıysa önerilen karar_ara sorgularını Kendi Yargı'da çalıştırıp künyeleri nota ekle. */
         onTarama: Boolean = true,
-    ) = launchTask("Claude devir notu hazırlanıyor", cancellable = true) {
+    ) = launchTask("Claude devir notu hazırlanıyor", cancellable = true) { devirNotuUret(urun, muvekkil, sifat, karsiTaraf, avukatNotu, onTarama) }
+
+    /**
+     * Tek tuşla: devir notunu hazırlar, sızıntı kontrolü geçerse büyük modele gönderim onayını açar.
+     * Avukat yalnızca son onayı verir (gidecek metni görerek).
+     */
+    fun buyukTekTusla(urun: HukukiUrun, muvekkil: String?, sifat: Sifat?, karsiTaraf: List<String>, avukatNotu: String) =
+        launchTask("Devir notu hazırlanıyor (sonra büyük model)", cancellable = true) {
+            val n = devirNotuUret(urun, muvekkil, sifat, karsiTaraf, avukatNotu, true)
+            if (n.gonderilebilir) buyukUrunHazirla()
+        }
+
+    private suspend fun devirNotuUret(
+        urun: HukukiUrun, muvekkil: String?, sifat: Sifat?, karsiTaraf: List<String>, avukatNotu: String, onTarama: Boolean,
+    ): DevirNotu {
         val s = _state.value.session
         val m = ensureModel()
         val govde = Summarizer(m).summarize(s.maskedText, SummaryStyle.DEVIR) { p ->
@@ -330,14 +379,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (sorgular.isEmpty()) return@let n
             setBusy(Busy("Kendi Yargı'da ön tarama (${minOf(4, sorgular.size)} sorgu)", cancellable = true))
             val c = client()
-            OnTarama.ekle(n, OnTarama.calistir(sorgular) { q -> c.kararAra(q, vault = s.vault) }, s.vault)
+            val mahkeme = OnTarama.mahkeme(n.metin)
+            OnTarama.ekle(n, OnTarama.calistir(sorgular) { q -> c.kararAra(OnTarama.sorguMetni(q), mahkeme = mahkeme, vault = s.vault) }, s.vault)
         }
         _state.update { it.copy(devir = not) }
         setSession(_state.value.session.copy(devirNotu = if (not.gonderilebilir) not.metin else ""), null)
         when {
-            !not.gonderilebilir -> msg("Devir notu GÖNDERİLEMEZ: ${not.sizintilar.size} olası kişisel veri bulundu. Ek isimleri girip yeniden maskeleyin.")
+            !not.gonderilebilir -> msg("Devir notu GÖNDERİLEMEZ: ${not.sizintilar.size} olası kişisel veri bulundu: ${not.sizintilar.take(2).joinToString(" | ")}. Ek isimleri girip yeniden maskeleyin.")
             not.uyarilar.isNotEmpty() -> msg("Not hazır. Kontrol edin: ${not.uyarilar.joinToString("; ")}")
         }
+        return not
     }
 
     /**
@@ -364,6 +415,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearSession() {
         _state.value.session.vault.clear()
         store.delete(SESSION)
+        taslakJob?.cancel()
+        store.delete(TASLAK)
         _state.update { it.copy(session = Session(), maskCounts = emptyMap(), draft = null, search = null, decisionText = null, devir = null, chat = emptyList(), kaynaklar = emptyList(), gidenSorgu = null) }
         msg("Oturum silindi.")
     }
@@ -379,11 +432,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             setBusy(Busy("Dilekçe taslağı yazılıyor (1-3 dk)", partial = partial, cancellable = true))
         }
         _state.update { it.copy(draft = d) }
+        taslakKaydet()
         // Kasa yeni etiketler aldıysa şifreli olarak kaydet.
         store.put(SESSION, _state.value.session.serialize())
     }
 
-    fun updateDraftText(text: String) = _state.update { it.copy(draft = it.draft?.copy(text = text)) }
+    fun updateDraftText(text: String) {
+        _state.update { it.copy(draft = it.draft?.copy(text = text)) }
+        taslakKaydetGecikmeli()
+    }
+
+    // Taslak telefonda şifreli saklanır: Android arka plandaki uygulamayı (2,5 GB model yüzünden sık) kapatınca
+    // yazılan ya da düzeltilen dilekçe kaybolmasın.
+    private var taslakJob: kotlinx.coroutines.Job? = null
+
+    private fun taslakKaydetGecikmeli() {
+        taslakJob?.cancel()
+        taslakJob = viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(1500)
+            taslakKaydet()
+        }
+    }
+
+    private fun taslakKaydet() {
+        val d = _state.value.draft
+        if (d == null) store.delete(TASLAK)
+        else store.putString(TASLAK, listOf(d.text, d.maskedBody, d.warnings.joinToString("\u0001")).joinToString("\u0000"))
+    }
+
+    private fun taslakOku(): PetitionDraft? = store.getString(TASLAK)?.split('\u0000')?.takeIf { it.size == 3 }?.let {
+        PetitionDraft(it[0], it[1], it[2].split('\u0001').filter { w -> w.isNotBlank() })
+    }
 
 
     // ---------- Sohbet (telefondaki model) ----------
@@ -392,6 +471,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Gemma'ya soru sorar. Soru modele gitmeden önce oturumun kasasıyla maskelenir; bağlam olarak açık belgenin
      * maskeli özeti (yoksa maskeli metnin başı) verilir. Hiçbir şey ağa çıkmaz.
      */
+    /**
+     * Soruyu Claude'a (claude.ai) gönderilecek maskeli nota çevirir ve sohbete ekler. Sızıntı kontrolünden geçmezse
+     * null döner ve kullanıcıya söyler. Kullanıcı bankacılık, ceza, idare ve ticaret sorularında araştırmayı
+     * Claude'un yapmasını istedi (2026-12-17).
+     */
+    fun claudeSorusuHazirla(text: String, useDocument: Boolean): String? {
+        if (text.isBlank()) return null
+        val s = _state.value.session
+        val maskedQ = mask(text.trim(), s.extraNames, s.vault).maskedText
+        val context = when {
+            !useDocument || !s.hasDocument -> ""
+            s.summaryMasked.isNotBlank() -> s.summaryMasked
+            else -> s.maskedText
+        }
+        val onceki = _state.value.chat.lastOrNull { it.fromUser }?.masked
+        val not = tr.avukatasistan.handoff.ClaudeSorusu.yaz(maskedQ, context, s.docName.takeIf { context.isNotBlank() }, onceki)
+        val leaks = OutboundGuard().check(not, s.vault)
+        if (leaks.isNotEmpty()) {
+            msg("Claude'a gönderilmedi: metinde kişisel veri olabilir (" + leaks.take(3).joinToString { it.reason } + "). Ek isimleri girip yeniden deneyin.")
+            return null
+        }
+        _state.update {
+            it.copy(chat = it.chat + ChatMsg(true, maskedQ) + ChatMsg(false, "Soru maskelenip Claude'a hazırlandı. Claude'un cevabını kopyalayıp buraya yapıştırın ve \"Claude'un cevabını ekle\"ye dokunun; isimler telefonda geri açılır.", claudeyaGitti = true))
+        }
+        return not
+    }
+
+    /** claude.ai'den kopyalanan (maskeli) cevabı sohbete ekler; ekranda oturum kasasıyla gerçek isimlere açılır. */
+    fun claudeCevabiEkle(text: String) {
+        if (text.isBlank()) return
+        val vault = _state.value.session.vault
+        val bilinmeyen = PlaceholderCheck.unknown(text, vault)
+        val uyari = if (bilinmeyen.isEmpty()) emptyList() else listOf("Kasada karşılığı olmayan etiket: ${bilinmeyen.joinToString()}. Claude uydurmuş olabilir.")
+        _state.update { it.copy(chat = it.chat + ChatMsg(false, text.trim(), uyari, claudeCevabi = true)) }
+    }
+
     fun chatSend(text: String, useDocument: Boolean) {
         if (text.isBlank()) return
         launchTask("Gemma yazıyor", cancellable = true) { sohbetCevabi(text, useDocument) }
@@ -405,14 +520,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun kaynakliSor(text: String, useDocument: Boolean) {
         if (text.isBlank()) return
         launchTask("Kaynak aranıyor", cancellable = true) {
+            var uyari: String? = null
             if (_state.value.kaynaklar.isEmpty() || _state.value.kaynakOtomatik) {
                 val rapor = runCatching { otomatikKaynakBul(text) }
                 rapor.exceptionOrNull()?.let { e ->
                     if (_state.value.kaynakOtomatik) _state.update { it.copy(kaynaklar = emptyList(), kaynakOtomatik = false) }
-                    msg("Kaynak bulunamadı (${e.message ?: "sunucu hatası"}); kaynaksız cevaplanıyor.")
+                    val neden = ((if (e is java.io.IOException) BaglantiTesti.aciklama(e) + ". " + tailscaleIpucu(e) else e.message ?: "sunucu hatası")).trim().trimEnd('.')
+                    // Kısa bildirim gözden kaçabiliyor; cevabın altında da kalıcı olarak yazılır.
+                    uyari = "KAYNAKSIZ CEVAP: Kendi Yargı'dan kaynak alınamadı ($neden). Bu cevap yalnızca modelin bilgisine dayanır, güvenmeyin. Ayarlar → \"Bağlantıyı sına\"."
+                    msg("Kaynak bulunamadı; kaynaksız cevaplanıyor.")
                 }
             }
-            sohbetCevabi(text, useDocument)
+            sohbetCevabi(text, useDocument, uyari)
         }
     }
 
@@ -432,33 +551,74 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (plan.arama.isBlank()) throw IllegalStateException("arama ifadesi çıkarılamadı")
         val c = client()
-        setBusy(Busy("Kendi Yargı'da aranıyor: ${plan.arama}", cancellable = true))
-        var kararlar = emptyList<KararOzet>()
-        var giden = ""
-        for (q in tr.avukatasistan.workflow.KaynakPlani.genisletmeler(plan.arama)) {
-            giden = SorguIyilestirici.iyilestir(q)
-            kararlar = c.kararAra(giden, "yargitay", 1, vault).kararlar
-            if (kararlar.isNotEmpty()) break
-        }
-        // İlk 5 sonucun gerekçesi alınır, soruyla en çok örtüşen 2 karar seçilir (arama sonuçları tarihe göre sıralı geliyor).
-        setBusy(Busy("Kararlar okunuyor (${minOf(5, kararlar.size)})", cancellable = true))
         val odak = P.odak(plan.arama, konu)
-        val adaylar = kararlar.take(5).mapNotNull { k -> runCatching { c.kararKaynagi(k, odak = odak) }.getOrNull() }
-        val secilen = adaylar.sortedByDescending { P.puan(it.metin, maskedQ) }.take(2)
+        // İdari konularda kararlar Danıştay'dan aranır (testte Yargıtay araması idari süre sorusuna hukuk kararı getirdi).
+        val mahkeme = konu?.mahkeme ?: "yargitay"
+        // 1) Anlamsal arama: soru cümlesine anlamca en yakın kararlar (anahtar kelime aramasının tarihe göre sıralı,
+        //    çoğu zaman ilgisiz sonuçları yerine). Çalışmazsa 2) eski anahtar kelime aramasına düşülür.
+        setBusy(Busy("Kendi Yargı'da anlamsal arama (yaklaşık 1 dakika)", cancellable = true))
+        val soruCumlesi = SemantikSorgu.cumle(maskedQ)
+        val anahtarlar = SemantikSorgu.anahtarlar(
+            if (konu != null) "" else soruCumlesi,
+            P.genisletmeler(plan.arama).take(2).map { SorguIyilestirici.iyilestir(it) },
+        )
+        val anlamsal = runCatching {
+            runCatching { c.semantikAra(anahtarlar, soruCumlesi.ifBlank { plan.arama }, mahkeme, 5, ADAY_SAYISI, vault) }
+                .recoverCatching { e -> if (e is BlockedQueryException) c.semantikAra(anahtarlar, plan.arama, mahkeme, 5, ADAY_SAYISI, vault) else throw e }
+                .getOrThrow().kararlar
+        }
+        var giden = "anlamsal: " + anahtarlar.joinToString(" | ")
+        val secilen: List<IctihatKaynagi>
+        val anlamsalKararlar = anlamsal.getOrNull().orEmpty()
+        if (anlamsalKararlar.isNotEmpty()) {
+            // Sunucu zaten anlamca sıraladı: en yakın 3 kararın gerekçesi okunur, ilk 2'si kaynak olur.
+            setBusy(Busy("Kararlar okunuyor (${minOf(4, anlamsalKararlar.size)})", cancellable = true))
+            // Telefon testi: anlamca 1. sıradaki karar bazen sorunun kelimelerinden hiçbirini içermiyordu (puan 0).
+            // Sunucu sırası korunur, ama hiç örtüşmeyen karar, örtüşen başka karar varken elenir.
+            val okunan = anlamsalKararlar.take(4).mapNotNull { k -> runCatching { c.kararKaynagi(k, odak = odak) }.getOrNull() }
+            val ortusen = okunan.filter { P.puan(it.metin, maskedQ) > 0 }
+            secilen = (if (ortusen.size >= 2) ortusen else ortusen + (okunan - ortusen.toSet())).take(2)
+        } else {
+            setBusy(Busy("Anahtar kelimeyle aranıyor: ${plan.arama}", cancellable = true))
+            var kararlar = emptyList<KararOzet>()
+            for (q in P.genisletmeler(plan.arama)) {
+                giden = SorguIyilestirici.iyilestir(q)
+                kararlar = c.kararAra(giden, mahkeme, 1, vault).kararlar
+                if (kararlar.isNotEmpty()) break
+            }
+            giden = "anahtar kelime (anlamsal: ${anlamsal.exceptionOrNull()?.message ?: "sonuç yok"}): $giden"
+            // İlk 5 sonucun gerekçesi alınır, soruyla en çok örtüşen 2 karar seçilir (arama sonuçları tarihe göre sıralı geliyor).
+            setBusy(Busy("Kararlar okunuyor (${minOf(5, kararlar.size)})", cancellable = true))
+            val adaylar = kararlar.take(5).mapNotNull { k -> runCatching { c.kararKaynagi(k, odak = odak) }.getOrNull() }
+            secilen = adaylar.sortedByDescending { P.puan(it.metin, maskedQ) }.take(2)
+        }
         val eklenen = secilen.toMutableList()
+        // Konu tablosundaki doğrulanmış uygulama notu (temel ilke, süreler, şartlar) en başa konur.
+        if (konu != null) tr.avukatasistan.workflow.KonuNotlari.not(konu.ad)?.let { eklenen.add(0, IctihatKaynagi("Uygulama notu: ${konu.ad}", it, IctihatKaynagi.Tur.NOT)) }
         plan.maddeler.forEach { (kn, mn) ->
             runCatching { c.kanunMaddesi(kn, mn) }.getOrNull()
-                ?.takeIf { konu != null || P.maddeIlgili(it, plan.arama) }
+                ?.takeIf { konu != null || (P.maddeIlgili(it, plan.arama) && P.puan(it.metin, maskedQ) > 0) }
                 ?.let { eklenen += it }
+        }
+        // Tablo dışı soru: kararların dayandığı maddeler getirilir, soruyla örtüşenlerden en çok 2'si eklenir.
+        var atif = ""
+        if (konu == null && secilen.isNotEmpty()) {
+            setBusy(Busy("Kararların dayandığı maddeler getiriliyor", cancellable = true))
+            val adaylar = P.atifAdaylari(secilen.map { it.metin }, plan.maddeler)
+            val maddeler = adaylar.mapNotNull { (kn, mn) -> runCatching { c.kanunMaddesi(kn, mn) }.getOrNull() }
+                .map { it to P.puan(it.metin, maskedQ) }.filter { it.second > 0 }
+                .sortedByDescending { it.second }.take(2).map { it.first }
+            eklenen += maddeler
+            atif = " | Atıf maddeleri: " + adaylar.joinToString { "${it.first}/${it.second}" }.ifBlank { "yok" } + " → " + maddeler.size + " eklendi"
         }
         if (eklenen.isEmpty()) throw IllegalStateException("\"$giden\" için sonuç yok")
         _state.update { it.copy(kaynaklar = eklenen, kaynakOtomatik = true, kaynakTabloDisi = konu == null) }
         return "Konu: ${konu?.ad ?: "tabloda yok (Gemma)"} | Arama: $giden | Madde: ${plan.maddeler.joinToString { "${it.first}/${it.second}" }.ifBlank { "yok" }}" +
-            " | Seçilen: " + secilen.joinToString { "${it.kunye} (puan ${P.puan(it.metin, maskedQ)})" }
+            " | Seçilen: " + secilen.joinToString { "${it.kunye} (puan ${P.puan(it.metin, maskedQ)})" } + atif
     }
 
     /** Soruyu maskeler, kaynaklar ve belgeyle istemi kurar, cevabı üretip denetler ve sohbete ekler. */
-    private fun sohbetCevabi(text: String, useDocument: Boolean): ChatMsg {
+    private fun sohbetCevabi(text: String, useDocument: Boolean, kaynakUyarisi: String? = null): ChatMsg {
         val s = _state.value.session
         val vault = s.vault
         val maskedQ = mask(text.trim(), s.extraNames, vault).maskedText
@@ -477,15 +637,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // maskelenmez. Oturum kasasının kopyası kullanılır, bkz. KaynakMaskesi.
             val kaynakKasasi = KaynakMaskesi.kopya(vault)
             val kaynaklar = ChatPrompt.sirala(_state.value.kaynaklar).map { k -> k.copy(metin = mask(k.metin, s.extraNames, kaynakKasasi).maskedText) }
-            val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.map { it.fromUser to it.masked }, maskedQ, kaynaklar)
+            val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.filterNot { it.claudeyaGitti || it.buyukModel != null }.map { it.fromUser to it.masked }, maskedQ, kaynaklar)
             val raw0 = m.generate(prompt, if (kaynaklar.isEmpty()) 700 else 850) { partial ->
                 _state.update { it.copy(chatStreaming = kaynakKasasi.unmask(partial)) }
             }.trim()
             val raw = KaynakMaskesi.kaynakEtiketleriniAc(raw0, kaynakKasasi, vault)
-            val d = CevapDenetimi.denetle(raw, vault, kaynaklar, SoruBolucu.bol(maskedQ).size)
+            val d0 = CevapDenetimi.denetle(raw, vault, kaynaklar, SoruBolucu.bol(maskedQ).size)
+            val d = d0.copy(metin = tr.avukatasistan.workflow.CevapDuzeni.duzenle(d0.metin, kaynaklar))
             val ekUyari = if (_state.value.kaynakOtomatik && _state.value.kaynakTabloDisi && kaynaklar.isNotEmpty())
                 listOf("Kaynaklar otomatik arandı ve konu tablosunda yok; kararlar soruyla ilgisiz olabilir. Künyeleri İçtihat ekranından kontrol edin.") else emptyList()
-            val cevap = ChatMsg(false, d.metin, d.uyarilar + ekUyari, kaynaklar.size)
+            val cevap = ChatMsg(false, d.metin, listOfNotNull(kaynakUyarisi) + d.uyarilar + ekUyari, kaynaklar.size)
             _state.update { it.copy(chat = it.chat + cevap) }
             if (s.hasDocument) store.put(SESSION, _state.value.session.serialize())
             return cevap
@@ -599,15 +760,152 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return KendiYargiClient(ServerConfig(url, parts.getOrNull(1).orEmpty())).also { client = it }
     }
 
+    // ---------- Büyük model (OpenRouter) ----------
+    // Satırlar: 0 anahtar, 1 model, 2 Doktrin adresi, 3 Doktrin erişim anahtarı. Şifreli saklanır.
+
+    private fun buyukSatirlar() = store.getString(BUYUK)?.split('\n').orEmpty()
+
+    private fun buyukAyariYansit(st: UiState): UiState {
+        val b = buyukSatirlar()
+        return st.copy(
+            buyukModelAdi = b.getOrNull(1).orEmpty(), buyukAnahtarVar = !b.getOrNull(0).isNullOrBlank(),
+            doktrinUrl = b.getOrNull(2).orEmpty(), doktrinTokenSet = !b.getOrNull(3).isNullOrBlank(),
+        )
+    }
+
+    /** null alan "değiştirme" demektir (anahtarlar ekranda gösterilmez). */
+    fun saveBuyuk(anahtar: String?, model: String, doktrinUrl: String, doktrinToken: String?) {
+        val b = buyukSatirlar()
+        val m = model.trim()
+        if (m.isNotBlank() && !Regex("[a-z0-9][a-z0-9._-]*/[A-Za-z0-9._:-]+").matches(m)) { msg("Model adı \"sağlayıcı/model\" biçiminde olmalı (ör. anthropic/claude-sonnet-4.5)."); return }
+        val dAdres = if (doktrinUrl.isBlank()) "" else SunucuAdresi.duzelt(doktrinUrl).let { d -> d.adres ?: run { msg(d.hata ?: "Doktrin adresi geçersiz"); return } }
+        val yeni = listOf(anahtar?.trim() ?: b.getOrNull(0).orEmpty(), m, dAdres, doktrinToken?.trim() ?: b.getOrNull(3).orEmpty())
+        store.putString(BUYUK, yeni.joinToString("\n"))
+        _state.update { buyukAyariYansit(it) }
+        msg("Büyük model ayarı kaydedildi.")
+    }
+
+    /** Sohbetteki soruyu büyük modele gönderilmek üzere hazırlar; avukat metni görüp onaylar. */
+    fun buyukModeleSor(text: String, useDocument: Boolean) {
+        if (text.isBlank()) return
+        val s = _state.value.session
+        val maskedQ = mask(text.trim(), s.extraNames, s.vault).maskedText
+        val context = when {
+            !useDocument || !s.hasDocument -> ""
+            s.summaryMasked.isNotBlank() -> s.summaryMasked
+            else -> ""
+        }
+        // Takip soruları için konuşmanın tamamı (maskeli; bilgi balonları hariç) gider.
+        val gecmis = _state.value.chat.filterNot { it.claudeyaGitti }.map { it.fromUser to it.masked }
+        val not = tr.avukatasistan.handoff.ClaudeSorusu.yaz(maskedQ, context, s.docName.takeIf { context.isNotBlank() }, gecmis = gecmis)
+            .replace(tr.avukatasistan.handoff.ClaudeSorusu.BASLIK, "=== HUKUKİ SORU (maskeli) ===")
+        buyukOnayIste(BuyukIstek("Soru", not, null, maskedQ, useDocument && s.hasDocument))
+    }
+
+    /** Hazırlanmış devir notundan istenen ürünü (dilekçe, mütalaa…) büyük modele yazdırmak için onay ister. */
+    fun buyukUrunHazirla() {
+        val not = _state.value.session.devirNotu
+        if (not.isBlank()) { msg("Önce devir notunu hazırlayın."); return }
+        val beceri = tr.avukatasistan.buyuk.BuyukModelTalimati.beceriAdi(not)
+        buyukOnayIste(BuyukIstek("Ürün" + (beceri?.let { " ($it)" } ?: ""), not, beceri, null, _state.value.session.hasDocument))
+    }
+
+    private fun buyukOnayIste(istek: BuyukIstek) {
+        if (buyukSatirlar().getOrNull(0).isNullOrBlank() || buyukSatirlar().getOrNull(1).isNullOrBlank()) { msg("Önce Ayarlar'dan OpenRouter anahtarını ve model adını girin."); return }
+        val leaks = OutboundGuard().check(istek.metin, _state.value.session.vault)
+        if (leaks.isNotEmpty()) { msg("Gönderilmedi: metinde kişisel veri olabilir (" + leaks.take(3).joinToString { it.reason } + "). Ek isimleri girip yeniden maskeleyin."); return }
+        _state.update { it.copy(buyukOnay = istek) }
+    }
+
+    fun buyukVazgec() = _state.update { it.copy(buyukOnay = null) }
+
+    /** Onaylanan isteği gönderir: araştırma döngüsü telefonda çalışır, araç çağrıları kendi sunuculara gider. */
+    fun buyukGonder() {
+        val istek = _state.value.buyukOnay ?: return
+        _state.update { it.copy(buyukOnay = null) }
+        launchTask("Büyük model çalışıyor", cancellable = true) {
+            val ctx = kotlin.coroutines.coroutineContext
+            val b = buyukSatirlar()
+            val ayar = tr.avukatasistan.buyuk.OpenRouterAyari(b.getOrNull(0).orEmpty(), b.getOrNull(1).orEmpty())
+            val s = _state.value.session
+            val sunucular = buildList {
+                store.getString(SERVER)?.split('\n')?.takeIf { !it.getOrNull(0).isNullOrBlank() }?.let { p ->
+                    add(tr.avukatasistan.buyuk.AracSunucusu("Kendi Yargı", tr.avukatasistan.net.McpBaglanti(ServerConfig(p[0], p.getOrNull(1).orEmpty())), tr.avukatasistan.buyuk.AracKoprusu.KENDI_YARGI_ARACLARI))
+                }
+                b.getOrNull(2)?.takeIf { it.isNotBlank() }?.let { u ->
+                    add(tr.avukatasistan.buyuk.AracSunucusu("Doktrin", tr.avukatasistan.net.McpBaglanti(ServerConfig(u, b.getOrNull(3).orEmpty())), tr.avukatasistan.buyuk.AracKoprusu.DOKTRIN_ARACLARI))
+                }
+            }
+            val kopru = tr.avukatasistan.buyuk.AracKoprusu(sunucular, s.vault, if (istek.belgeyiKullan) s.maskedText else "")
+            if (istek.maskeliSoru != null) _state.update { it.copy(chat = it.chat + ChatMsg(true, istek.maskeliSoru)) }
+            // Ürün (dilekçe): 14 çağrı madde okumaya gidiyor, içtihada yer kalmıyordu (telefon testi 0,49 $); 20'ye çıkarıldı.
+            val sonuc = tr.avukatasistan.buyuk.BuyukModelAjani(
+                tr.avukatasistan.buyuk.OpenRouterIstemci(ayar), kopru, azamiArac = if (istek.maskeliSoru == null) 20 else 14,
+            ).calistir(
+                tr.avukatasistan.buyuk.BuyukModelTalimati.icin(istek.beceri), istek.metin, s.vault,
+                ilerleme = { setBusy(Busy("Büyük model: $it", cancellable = true)) },
+                iptalMi = { !ctx.isActive },
+                azamiToken = if (istek.maskeliSoru == null) 16_000 else 4_000,
+                arastirmaZorunlu = istek.maskeliSoru == null,
+            )
+            val bilinmeyen = PlaceholderCheck.unknown(sonuc.metin, s.vault)
+            val uyarilar = sonuc.uyarilar + listOfNotNull(
+                bilinmeyen.takeIf { it.isNotEmpty() }?.let { "Kasada karşılığı olmayan etiket: ${it.joinToString()}. Model uydurmuş olabilir." },
+                "Künyeleri İçtihat ekranından ya da UYAP'tan kontrol edin.".takeIf { sonuc.adimlar.none { a -> a.startsWith("karar_getir") || a.startsWith("karar_dogrula") } && Regex("\\d{4}/\\d+").containsMatchIn(sonuc.metin) },
+            )
+            val ozet = "${ayar.model} · ${sonuc.adimlar.size} araç çağrısı · ${sonuc.girdiToken + sonuc.ciktiToken} token" +
+                (sonuc.maliyet?.let { " · ≈ $" + String.format(java.util.Locale.US, "%.3f", it) } ?: "")
+            if (istek.maskeliSoru != null) {
+                _state.update { it.copy(chat = it.chat + ChatMsg(false, sonuc.metin, uyarilar, sonuc.adimlar.size, buyukModel = ozet)) }
+            } else {
+                // Ücretli ürün kaybolmasın: oturumla birlikte şifreli saklanır.
+                if (_state.value.session.hasDocument) setSession(_state.value.session.copy(urunMetni = sonuc.metin), null)
+                _state.update { it.copy(buyukUrun = sonuc.metin) }
+                msg("Büyük model ürünü hazırladı ($ozet). Aşağıdaki cevap alanına kondu." + (if (uyarilar.isNotEmpty()) " Uyarı: " + uyarilar.joinToString(" ") else ""))
+            }
+        }
+    }
+
+    fun buyukUrunAlindi() = _state.update { it.copy(buyukUrun = null) }
+
+    /** Yapıştırılan Claude cevabını (maskeli) oturumda saklar. */
+    fun urunKaydet(maskeli: String) {
+        val s = _state.value.session
+        if (s.hasDocument && s.urunMetni != maskeli) setSession(s.copy(urunMetni = maskeli), null)
+    }
+
     /** Sorgu gönderilmeden önceki denetim sonucu (null = temiz). */
     fun checkQuery(q: String): String? = OutboundGuard().check(q, _state.value.session.vault)
         .takeIf { it.isNotEmpty() }?.joinToString(prefix = "Sorguda kişisel veri olabilir: ") { "${it.reason}: ${it.sample}" }
 
-    fun search(q: String, mahkeme: String) = launchTask("Kendi sunucunuzda aranıyor") {
+    /**
+     * İçtihat araması. Varsayılan anlamsal aramadır (semantik_karar_ara: sorunun anlamına en yakın kararlar);
+     * sunucuda anlamsal arama çalışmazsa ya da [anlamsal] kapalıysa anahtar kelime aramasına (karar_ara) düşülür.
+     */
+    fun search(q: String, mahkeme: String, anlamsal: Boolean = true) = launchTask(if (anlamsal) "Anlamsal arama (yaklaşık 1 dakika)" else "Kendi sunucunuzda aranıyor", cancellable = true) {
         try {
+            val vault = _state.value.session.vault
+            if (anlamsal) {
+                val anahtarlar = SemantikSorgu.anahtarlar(q)
+                val sonuc = runCatching {
+                    client().semantikAra(anahtarlar, SemantikSorgu.cumle(q).ifBlank { q.trim() }, mahkeme, 10, ADAY_SAYISI, vault)
+                }
+                sonuc.exceptionOrNull()?.let { if (it is BlockedQueryException) throw it }
+                val r = sonuc.getOrNull()
+                if (r != null && r.kararlar.isNotEmpty()) {
+                    _state.update { it.copy(search = r, decisionText = null, gidenSorgu = "Anlamsal · anahtar ifadeler: " + anahtarlar.joinToString(" | ")) }
+                    return@launchTask
+                }
+                val neden = sonuc.exceptionOrNull()?.message ?: "sonuç yok"
+                val giden = SorguIyilestirici.iyilestir(q)
+                setBusy(Busy("Anahtar kelimeyle aranıyor", cancellable = false))
+                val k = client().kararAra(giden, mahkeme, 1, vault)
+                _state.update { it.copy(search = k, decisionText = null, gidenSorgu = "Anlamsal arama olmadı ($neden); anahtar kelimeyle arandı: $giden") }
+                return@launchTask
+            }
             val giden = SorguIyilestirici.iyilestir(q)
-            val r = client().kararAra(giden, mahkeme, 1, _state.value.session.vault)
-            _state.update { it.copy(search = r, decisionText = null, gidenSorgu = giden.takeIf { g -> g != q.trim() }) }
+            val r = client().kararAra(giden, mahkeme, 1, vault)
+            _state.update { it.copy(search = r, decisionText = null, gidenSorgu = giden.takeIf { g -> g != q.trim() }?.let { g -> "Daraltılmış sorgu gönderildi: $g" }) }
         } catch (e: BlockedQueryException) {
             msg("Sorgu GÖNDERİLMEDİ: kişisel veri içeriyor (" + e.leaks.joinToString { "${it.reason}: ${it.sample}" } + "). Sorgudan isim, numara ve adresleri çıkarın.")
         }
@@ -929,16 +1227,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun cancel() {
         llm?.cancel()
         job?.cancel()
+        // Sunucu isteği sürerken iş hemen duramaz (yanıt gelince durur); kullanıcı düğmenin çalışmadığını sanmasın.
+        _state.value.busy?.let { b -> setBusy(b.copy(label = "Durduruluyor… (sürmekte olan adım bitince)", cancellable = false, partial = "")) }
     }
 
     fun wipeEverything() {
         cancel()
         unloadModel()
         _state.value.session.vault.clear()
+        // Sunucu adresi ve anahtarı müvekkil verisi değil; her silmede elle yeniden yazılmasın diye korunur.
+        // Anahtar (Keystore) da silindiği için yeni anahtarla yeniden şifrelenir.
+        val sunucu = store.getString(SERVER)
+        val buyuk = store.getString(BUYUK)
+        taslakJob?.cancel()
         store.wipeAll()
+        if (!sunucu.isNullOrBlank()) store.putString(SERVER, sunucu)
+        if (!buyuk.isNullOrBlank()) store.putString(BUYUK, buyuk)
         client = null
-        _state.update { UiState(modelPath = it.modelPath, modelInfo = it.modelInfo, modelState = it.modelState) }
-        msg("Tüm oturum verileri, kasa ve sunucu ayarı silindi. (Model dosyası duruyor.)")
+        _state.update {
+            buyukAyariYansit(UiState(modelPath = it.modelPath, modelInfo = it.modelInfo, modelState = it.modelState, serverUrl = it.serverUrl, serverTokenSet = it.serverTokenSet))
+        }
+        msg("Tüm oturum verileri ve kasa silindi. Sunucu ayarı ve model dosyası duruyor.")
     }
 
     private fun setBusy(b: Busy?) = _state.update { it.copy(busy = b) }
@@ -954,7 +1263,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Throwable) {
                 // Hata mesajlarında belge içeriği yoktur (çekirdek bunu garanti eder).
                 msg(
-                    if (e is java.io.IOException) "Sunucu: " + BaglantiTesti.aciklama(e) + ". Ayarlar → \"Bağlantıyı sına\" ile nedenini görün."
+                    if (e is java.io.IOException) "Sunucu: " + BaglantiTesti.aciklama(e) + ". " + tailscaleIpucu(e) + "Ayarlar → \"Bağlantıyı sına\" ile nedenini görün."
                     else e.message ?: e.javaClass.simpleName,
                 )
             } finally {
@@ -963,14 +1272,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Sunucu Tailscale ağındaysa ve bağlantı hiç kurulamadıysa en sık neden Tailscale'in kapalı olması. */
+    private fun tailscaleIpucu(e: Throwable): String {
+        val ag = e is java.net.UnknownHostException || e is java.net.SocketTimeoutException ||
+            e is java.net.ConnectException || e is java.net.NoRouteToHostException
+        val host = runCatching { java.net.URI(_state.value.serverUrl).host.orEmpty() }.getOrDefault("")
+        val ts = host.endsWith(".ts.net") || Regex("^100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.").containsMatchIn(host)
+        return if (ag && ts) "Telefonda Tailscale uygulaması açık ve bağlı mı? " else ""
+    }
+
     override fun onCleared() {
         llm?.close()
     }
 
     private companion object {
         const val SESSION = "oturum.bin"
+        const val TASLAK = "taslak.bin"
         const val SERVER = "sunucu.bin"
+        const val BUYUK = "buyuk-model.bin"
         const val AZAMI_KAYNAK = 4
+        /** Anlamsal aramada tam metni indirilecek aday sayısı (sunucu aday başına ~3.5 sn bekliyor: 15 aday ≈ 1 dk). */
+        const val ADAY_SAYISI = 15
         const val SERILER = "seriler.bin"
         const val KLASORLER = "klasorler.bin"
     }

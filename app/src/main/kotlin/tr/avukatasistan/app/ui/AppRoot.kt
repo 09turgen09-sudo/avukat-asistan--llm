@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,12 +69,17 @@ fun AppRoot(vm: AppViewModel) {
         onDispose { view.keepScreenOn = false }
     }
     AvukatTheme {
+        // Ana sayfada geri tuşu uygulamayı kapatır ve süren işi (özet, dilekçe, arama) yarıda keser; iş sürerken uyarılır.
+        BackHandler(enabled = st.screen == Screen.HOME && busy) { vm.uyar("İş sürüyor. Bitmesini bekleyin ya da önce \"Durdur\"a basın; geri tuşu uygulamayı kapatıp işi yarıda keser.") }
         BackHandler(enabled = st.screen != Screen.HOME) {
             when {
                 // Klasörde önce açık görünüm, sonra klasör kapanır; yazım denetimi geldiği ekrana döner.
                 st.screen == Screen.KLASOR && st.klasorGorunum != null -> vm.klasorGorunumKapat()
                 st.screen == Screen.KLASOR && st.aktifKlasorId != null -> vm.klasorKapat()
                 st.screen == Screen.YAZIM -> vm.yazimKapat()
+                st.screen == Screen.CASELAW && st.decisionText != null -> vm.closeDecision()
+                st.screen == Screen.SERI && st.seriKurulum != null -> vm.seriKurulumKapat()
+                st.screen == Screen.SERI && st.aktifSeriId != null -> vm.seriKapat()
                 else -> vm.go(if (st.screen == Screen.SUMMARY) Screen.DOCUMENT else Screen.HOME)
             }
         }
@@ -121,6 +128,26 @@ fun AppRoot(vm: AppViewModel) {
                         Screen.KLASOR -> KlasorScreen(st, vm)
                         Screen.YAZIM -> YazimScreen(st, vm)
                     }
+                }
+                // Büyük modele gidecek maskeli metin avukata gösterilir; onaysız hiçbir şey gitmez.
+                st.buyukOnay?.let { istek ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = vm::buyukVazgec,
+                        title = { Text("Büyük modele gönderilsin mi? (${istek.baslik})") },
+                        text = {
+                            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Model: ${st.buyukModelAdi}. Yalnızca aşağıdaki maskeli metin OpenRouter'a gider (yalnız veri saklamayan sağlayıcılar). " +
+                                        "Model arama için Kendi Yargı" + (if (st.doktrinUrl.isNotBlank()) " ve Doktrin" else "") +
+                                        " sunucularınızı telefon üzerinden kullanır" + (if (istek.belgeyiKullan) "; dosyanın maskeli metninde de arayabilir" else "") + ". Ücretlidir.",
+                                    style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
+                                )
+                                Text(istek.metin, style = MaterialTheme.typography.bodySmall)
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = vm::buyukGonder) { Text("Gönder") } },
+                        dismissButton = { TextButton(onClick = vm::buyukVazgec) { Text("Vazgeç") } },
+                    )
                 }
             }
         }
@@ -173,7 +200,16 @@ private fun HomeScreen(st: UiState, vm: AppViewModel) {
             AppCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel("Açık dosya", Modifier.weight(1f))
-                    if (s.hasDocument) TextButton(onClick = vm::clearSession, enabled = !busy) { Text("Kapat ve sil", color = Renk.Kirmizi) }
+                    // Geri alınamaz: belge, özet, taslak ve sohbet gider; önce sorulur.
+                    var kapatOnay by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    if (s.hasDocument) TextButton(onClick = { kapatOnay = true }, enabled = !busy) { Text("Kapat ve sil", color = Renk.Kirmizi) }
+                    if (kapatOnay) androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { kapatOnay = false },
+                        title = { Text("Açık dosya kapatılsın mı?") },
+                        text = { Text("Açık belge, özetler, dilekçe taslağı, sohbet ve bu belgenin kasası (gerçek isimler) telefondan silinir. Dava klasörleri ve seri davalar kalır. Geri alınamaz.") },
+                        confirmButton = { TextButton(onClick = { kapatOnay = false; vm.clearSession() }) { Text("Kapat ve sil", color = Renk.Kirmizi) } },
+                        dismissButton = { TextButton(onClick = { kapatOnay = false }) { Text("Vazgeç") } },
+                    )
                 }
                 if (s.hasDocument) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

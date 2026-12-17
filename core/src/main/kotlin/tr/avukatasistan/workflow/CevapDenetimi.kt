@@ -37,9 +37,11 @@ object CevapDenetimi {
         }
         // Model künye yerine kaynağın numarasını yazabiliyor ("[K1]", "KAYNAK 2"): gerçek künyeyle değiştirilir.
         if (kaynaklar.isNotEmpty()) {
-            metin = Regex("\\[K(\\d)]|\\b(?:KAYNAK|KAYAK|KAYNK) (\\d)\\b", RegexOption.IGNORE_CASE).replace(metin) { m ->
-                val n = (m.groupValues[1].ifEmpty { m.groupValues[2] }).toInt()
-                kaynaklar.getOrNull(n - 1)?.kunye ?: m.value
+            // "KAYNAK 1, 4" / "KAYNAK 1 ve 2" de olur (telefon testi: ", 4" artığı kaldı): her numara ayrı çevrilir.
+            metin = Regex("\\[K(\\d)]|\\b(?:KAYNAK|KAYAK|KAYNK)(?:LAR|LARI)? (\\d(?:\\s*(?:,|ve|-|ile)\\s*\\d)*)\\b", RegexOption.IGNORE_CASE).replace(metin) { m ->
+                val nolar = Regex("\\d").findAll(m.groupValues[1].ifEmpty { m.groupValues[2] }).map { it.value.toInt() }.distinct().toList()
+                val kunyeler = nolar.mapNotNull { kaynaklar.getOrNull(it - 1)?.kunye }
+                if (kunyeler.isEmpty()) m.value else kunyeler.joinToString("; ")
             }
         }
 

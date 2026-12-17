@@ -54,11 +54,13 @@ fun CaseLawScreen(st: UiState, vm: AppViewModel) {
             }
             var q by rememberSaveable { mutableStateOf("") }
             var mahkeme by rememberSaveable { mutableStateOf("hepsi") }
+            // Anlamsal: soruyu cümleyle yazın, sunucu anlamca en yakın kararları sıralar. Anahtar kelime: eski arama.
+            var anlamsal by rememberSaveable { mutableStateOf(true) }
             val problem = remember(q, st.session.vault.size) { if (q.isBlank()) null else vm.checkQuery(q) }
 
             OutlinedTextField(
                 value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text("Ör. \"kira tespiti\" AND \"hak ve nesafet\"") },
+                placeholder = { Text(if (anlamsal) "Ör. İstifa eden işçi ihbar tazminatı alabilir mi?" else "Ör. \"kira tespiti\" AND \"hak ve nesafet\"") },
                 leadingIcon = { Icon(Ikon.Ara, null, Modifier.size(20.dp)) }, shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Renk.Yuzey, focusedContainerColor = Renk.Yuzey),
             )
@@ -68,9 +70,17 @@ fun CaseLawScreen(st: UiState, vm: AppViewModel) {
                 else -> Notice("Sorgu temiz: kişisel veri yok, gönderilebilir", Ton.IYI)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Anlamsal", anlamsal) { anlamsal = true }
+                ChoiceChip("Anahtar kelime", !anlamsal) { anlamsal = false }
+            }
+            Text(
+                if (anlamsal) "Anlamsal arama sorunuzun anlamına en yakın kararları getirir; yaklaşık 1 dakika sürer." else "Anahtar kelime araması kelimelerin geçtiği kararları tarihe göre getirir.",
+                style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MAHKEMELER.forEach { (k, ad) -> ChoiceChip(ad, mahkeme == k) { mahkeme = k } }
             }
-            PrimaryButton("Ara", { vm.search(q, mahkeme) }, Modifier.fillMaxWidth(), enabled = !busy && q.isNotBlank() && problem == null, icon = Ikon.Ara)
+            PrimaryButton("Ara", { vm.search(q, mahkeme, anlamsal) }, Modifier.fillMaxWidth(), enabled = !busy && q.isNotBlank() && problem == null, icon = Ikon.Ara)
 
             // Kanun maddesi: yalnızca numaralar gider (ör. 6098 / 352).
             var kanunNo by rememberSaveable { mutableStateOf("") }
@@ -101,9 +111,9 @@ fun CaseLawScreen(st: UiState, vm: AppViewModel) {
             st.search?.let { r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Sonuçlar", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Text("${r.toplam} karar · ilk ${r.kararlar.size}", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                    Text(if (r.anlamsal) "${r.toplam} aday içinden en yakın ${r.kararlar.size}" else "${r.toplam} karar · ilk ${r.kararlar.size}", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
                 }
-                st.gidenSorgu?.let { Text("Daraltılmış sorgu gönderildi: $it", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk) }
+                st.gidenSorgu?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Renk.Soluk) }
                 r.kararlar.forEach { k ->
                     val kunye = tr.avukatasistan.net.KaynakMetni.kunye(k)
                     val ekli = st.kaynaklar.any { it.kunye == kunye }
@@ -112,7 +122,14 @@ fun CaseLawScreen(st: UiState, vm: AppViewModel) {
                             Text(k.daire, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             Text(k.tarih, style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
                         }
-                        Text("E. ${k.esasNo} · K. ${k.kararNo} · ${k.tur}", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                        Text(
+                            listOfNotNull(
+                                k.esasNo.takeIf { it.isNotBlank() }?.let { "E. $it" }, k.kararNo.takeIf { it.isNotBlank() }?.let { "K. $it" },
+                                k.tur.takeIf { it.isNotBlank() }, k.skor?.let { "benzerlik %" + (it * 100).toInt() },
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
+                        )
+                        if (k.ozet.isNotBlank()) Text("…${k.ozet}…", style = MaterialTheme.typography.bodySmall, maxLines = 4)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Metni aç ›", style = MaterialTheme.typography.bodyMedium, color = Renk.Lacivert, modifier = Modifier.weight(1f))
                             androidx.compose.material3.TextButton(

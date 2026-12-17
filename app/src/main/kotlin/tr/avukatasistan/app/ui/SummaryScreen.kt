@@ -182,6 +182,10 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                     { vm.devirNotuHazirla(t, muvekkil, sifat, karsi, not) },
                     Modifier.fillMaxWidth(), enabled = !busy,
                 )
+                if (st.buyukAnahtarVar) {
+                    SecondaryButton("Tek tuşla hazırla: not + büyük model", { vm.buyukTekTusla(t, muvekkil, sifat, karsi, not) }, Modifier.fillMaxWidth(), enabled = !busy)
+                    Text("Gemma devir notunu hazırlar, ardından gidecek maskeli metni görüp onaylarsınız; ${t.ad} büyük modelle yazılır.", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                }
             }
 
             val devir = st.devir
@@ -206,13 +210,17 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                             vm.checkedForShare(notMetni)?.let { shareText(context, "Claude'a gönder", it) }
                         }, Modifier.weight(1f), enabled = gonderilebilir, icon = Ikon.Paylas)
                     }
+                    if (st.buyukAnahtarVar) SecondaryButton("Büyük modelle hazırla (${st.buyukModelAdi.substringAfter('/')})", vm::buyukUrunHazirla, enabled = gonderilebilir && st.busy == null)
                     Text("Paylaşım menüsünden Claude uygulamasını seçin. Gerçek isimler telefonda kalır.", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
                 }
             }
 
             // ── Claude'un cevabı ──
-            var cevap by rememberSaveable(s.docName) { mutableStateOf("") }
-            var acik by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+            // Son ürün oturumda saklı: ekrana dönünce yeniden görünür.
+            var cevap by rememberSaveable(s.docName) { mutableStateOf(s.urunMetni) }
+            var acik by remember { mutableStateOf(if (s.urunMetni.isNotBlank()) vm.claudeCevabiniAc(s.urunMetni) else null) }
+            // Büyük modelin ürettiği ürün buraya konur ve hemen gerçek isimlerle açılır.
+            LaunchedEffect(st.buyukUrun) { st.buyukUrun?.let { cevap = it; acik = vm.claudeCevabiniAc(it); vm.buyukUrunAlindi() } }
             AppCard {
                 SectionLabel("Claude'un cevabı")
                 Text("Claude'un yazdığı metni buraya yapıştırın; etiketler telefonda gerçek isimlerle değiştirilir.", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
@@ -220,7 +228,7 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                     value = cevap, onValueChange = { cevap = it; acik = null }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                     placeholder = { Text("Claude'un cevabını yapıştırın") }, shape = RoundedCornerShape(12.dp),
                 )
-                SecondaryButton("Gerçek isimlerle aç", { acik = vm.claudeCevabiniAc(cevap) }, enabled = cevap.isNotBlank())
+                SecondaryButton("Gerçek isimlerle aç", { acik = vm.claudeCevabiniAc(cevap); vm.urunKaydet(cevap) }, enabled = cevap.isNotBlank())
                 acik?.let { (metin, bilinmeyen) ->
                     if (bilinmeyen.isNotEmpty()) Notice("Kasada karşılığı olmayan etiketler var (Claude uydurmuş olabilir): ${bilinmeyen.joinToString()}", Ton.DIKKAT)
                     Text(metin, style = MaterialTheme.typography.bodyMedium)

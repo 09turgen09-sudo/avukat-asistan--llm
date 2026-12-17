@@ -20,6 +20,8 @@ data class DosyaBilgisi(
     val mevzuat: List<MevzuatAtfi>,
     val emsaller: List<String>,
     val tutarlar: List<String>,
+    /** Tutar ve hemen önündeki kalem adı: "kıdem tazminatı: 41.250,00 TL" (büyük model kalemleri karıştırmasın diye). */
+    val tutarKalemleri: List<String> = emptyList(),
 )
 
 /**
@@ -41,6 +43,7 @@ object KuralCikarim {
             mevzuat = mevzuat(t),
             emsaller = emsaller(t),
             tutarlar = tutarlar(t),
+            tutarKalemleri = tutarKalemleri(t),
         )
     }
 
@@ -87,24 +90,51 @@ object KuralCikarim {
         "Asliye\\s+Hukuk|Asliye\\s+Ticaret|Asliye\\s+Ceza|Ağır\\s+Ceza|Sulh\\s+Hukuk|Sulh\\s+Ceza(?:\\s+Hakimliği)?|İş|Aile|Tüketici|" +
             "İcra\\s+Hukuk|İcra\\s+Ceza|İcra|Kadastro|İdare|Vergi|Fikri\\s+ve\\s+Sınai\\s+Haklar\\s+(?:Hukuk|Ceza)|Çocuk|Trafik|" +
             "Bölge\\s+İdare|Bölge\\s+Adliye"
-    private val mahkemeRe = Regex(
+    /**
+     * Android'in düzenli ifade motoru (ICU) büyük/küçük harf duyarsız eşleşmede "İ" ile "i"yi eşlemez; JVM eşler.
+     * Telefonda "İŞ MAHKEMESİ" bu yüzden bulunamadı. Eşleşme, İ→I ve ı→i katlanmış metinde yapılır (uzunluk aynı kalır),
+     * sonuç özgün metinden alınır.
+     */
+    internal fun katla(s: String) = s.replace('İ', 'I').replace('ı', 'i')
+
+    private val mahkemeRe = Regex(katla(
         "(?iu)((?-i:(?:[A-ZÇĞİÖŞÜ][a-zçğıöşü]+|[A-ZÇĞİÖŞÜ]{2,})\\s+){0,2}(?:\\d{1,2}\\s*\\.\\s*)?(?:$mahkemeTurleri)\\s+(?:Mahkemesi|Hakimliği|Müdürlüğü)(?:\\s+\\d{1,2}\\s*\\.\\s*(?:İdari\\s+Dava|Vergi\\s+Dava|Hukuk|Ceza)\\s+Dairesi)?)",
-    )
-    private val yuksekRe = Regex(
+    ))
+    private val yuksekRe = Regex(katla(
         "(?iu)((?:Yargıtay|Danıştay)\\s+\\d{1,2}\\s*\\.\\s*(?:Hukuk|Ceza)?\\s*Dairesi|(?:Yargıtay|Danıştay)\\s+(?:Hukuk|Ceza|İdari\\s+Dava|Vergi\\s+Dava)\\s+(?:Genel\\s+Kurulu|Daireleri\\s+Kurulu)|Anayasa\\s+Mahkemesi|[A-ZÇĞİÖŞÜ][a-zçğıöşü]+\\s+Cumhuriyet\\s+Başsavcılığı)",
-    )
+    ))
 
     fun mahkemeler(t: String): List<String> {
         val head = t.take(3000)
         // Yüksek mahkeme adı yalnızca başlıkta aranır; metin içindekiler çoğunlukla emsal atfıdır.
-        val found = (mahkemeRe.findAll(head) + yuksekRe.findAll(t.take(400))).sortedBy { it.range.first }
-            .map { normalize(it.groupValues[1]) }
+        val found = (mahkemeRe.findAll(katla(head)) + yuksekRe.findAll(katla(t.take(400)))).sortedBy { it.range.first }
+            .map { normalize(t.substring(it.groups[1]!!.range)) }
             .filterNot { it.contains('[') }
-        return found.distinctBy { it.lowercase() }.take(3).toList()
+        val liste = found.distinctBy { it.lowercase() }.take(3).toList()
+        return liste.ifEmpty { listOfNotNull(baslikMahkemesi(t)) }
+    }
+
+    private val baslikIpucu = Regex(katla("(?iu)(mahkemes|hakimliğ|hâkimliğ|başsavcılığ|icra\\s+(?:hukuk\\s+)?müdürlüğ|dairesi\\s+başkanlığ)"))
+
+    /**
+     * Düzenli ifade tutmazsa (satır kırılımı, alışılmadık yazım) dilekçenin ilk satırlarındaki hitap satırı alınır:
+     * "İSTANBUL ANADOLU 21. İŞ MAHKEMESİ HAKİMLİĞİ'NE" → "İstanbul Anadolu 21. İş Mahkemesi Hakimliği".
+     */
+    internal fun baslikMahkemesi(t: String): String? {
+        val satir = t.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(6)
+            .firstOrNull { it.length in 8..140 && baslikIpucu.containsMatchIn(katla(it)) } ?: return null
+        val temiz = katla(satir).let { k ->
+            // "… MAHKEMESİ SAYIN HAKİMLİĞİNE" → "… MAHKEMESİ"; yalnız "… HAKİMLİĞİ'NE" ise ek atılır.
+            val kes = Regex("(?i)mahkemesi\\s+(sayin\\s+)?(hakiml|başkanl|baskanl)").find(k)?.let { it.range.first + "mahkemesi".length }
+            if (kes != null) satir.substring(0, kes) else satir.replace(Regex("(?iu)\\s*['’]?\\s*(NE|NA|YE|YA)\\s*$"), "")
+        }.replace(Regex("(?i)^sayın\\s+"), "").trimEnd(' ', ',', ':')
+        return temiz.split(Regex("\\s+")).joinToString(" ") { w ->
+            if (w.length > 1 && w == w.uppercase(TR) && w.any { it.isLetter() } && !w.startsWith("[")) trCap(w) else w
+        }
     }
 
     private fun normalize(s: String) = s.replace(Regex("\\s+"), " ").trim()
-        .split(' ').joinToString(" ") { w -> if (w.length > 2 && w == w.uppercase() && w.any { it.isLetter() }) trCap(w) else w }
+        .split(' ').joinToString(" ") { w -> if (w.length > 1 && w == w.uppercase() && w.any { it.isLetter() }) trCap(w) else w }
 
     private val TR = java.util.Locale.forLanguageTag("tr")
 
@@ -180,7 +210,7 @@ object KuralCikarim {
     )
     // "2577 sayılı İdari Yargılama Usulü Kanunu'nun 7. maddesi"
     private val sayiliRe = Regex(
-        "(?iu)(?<![\\d])(\\d{3,4})\\s+sayılı\\s+([^.;\\n]{0,90}?)(?:kanun|kanunu|kanun'un|kanunun|kanunu'nun|khk|kararname(?:si)?)(?:'?[nıiuü]{0,3}n)?\\s*(?:\\(?\\s*[^)]{0,20}\\)\\s*)?(?:m\\.\\s*$madde|$madde\\s*\\.?\\s*(?:inci|nci|ncı|üncü|ncü|ıncı|uncu)?\\s*madde)",
+        "(?iu)(?<![\\d])(\\d{3,4})\\s+sayılı\\s+((?:(?!\\d{3,4}\\s+sayılı)[^.;\\n]){0,90}?)(?:kanun|kanunu|kanun'un|kanunun|kanunu'nun|khk|kararname(?:si)?)(?:'?[nıiuü]{0,3}n)?\\s*(?:\\(?\\s*[^)]{0,20}\\)\\s*)?(?:m\\.\\s*$madde|$madde\\s*\\.?\\s*(?:inci|nci|ncı|üncü|ncü|ıncı|uncu)?\\s*madde)",
     )
 
     fun mevzuat(t: String): List<MevzuatAtfi> {
@@ -215,6 +245,51 @@ object KuralCikarim {
     // ---------- Tutarlar ----------
 
     private val tutarRe = Regex("(?iu)(?<![\\d.,])(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:,\\d{1,2})?)\\s*(TL|₺|Türk\\s+Lirası|USD|EUR|€|\\$)(?![\\p{L}])")
+
+    /** Her tutarı aynı satırda önünde yazan kalem adıyla verir; kalem adı bulunamazsa tutar atlanır. */
+    fun tutarKalemleri(t: String): List<String> = t.lines().flatMap { satir ->
+        var bas = 0
+        tutarRe.findAll(satir).toList().mapNotNull { m ->
+            val once = satir.substring(bas, m.range.first).also { bas = m.range.last + 1 }
+                .split(Regex(";|(?<!\\d)\\.(?!\\d)|\\.\\s|:|\\)\\s*,|,\\s"))
+                .last()
+                .let { if (it.length > 70) it.takeLast(70).substringAfter(' ') else it }
+                .trim(' ', '-', '•', '*', ',', ':', '(', '\t')
+            val etiket = once.replace('\t', ' ').replace(Regex(" {2,}"), " · ")
+                .let { e -> if (e.count { it == '(' } > e.count { it == ')' }) e.substringBeforeLast('(').trim() + " (talep)" else e }
+                .removePrefix("olup ").removePrefix("ve ").trim()
+            if (etiket.count { it.isLetter() } < 3) null
+            else "$etiket: ${m.groupValues[1]} ${if (m.groupValues[2].startsWith("T") || m.groupValues[2] == "₺") "TL" else m.groupValues[2]}"
+        }.toList()
+    }.distinct().take(15).let(::toplamlariIsaretle)
+
+    private fun sayi(satir: String): Long? = Regex("([\\d.]+(?:,\\d{1,2})?) \\S+$").find(satir)?.groupValues?.get(1)
+        ?.replace(".", "")?.replace(',', '.')?.toBigDecimalOrNull()?.movePointRight(2)?.toLong()
+
+    /**
+     * Başka kalemlerin toplamına eşit olan tutar "TOPLAM" diye işaretlenir (telefon testi: dava değeri 38.420 TL,
+     * cümle ortasından alınan etiketle ayrı bir kalem sanıldı).
+     */
+    private fun toplamlariIsaretle(liste: List<String>): List<String> {
+        val degerler = liste.map(::sayi)
+        if (degerler.size < 3 || degerler.size > 15) return liste
+        return liste.mapIndexed { i, satir ->
+            val x = degerler[i] ?: return@mapIndexed satir
+            val digerleri = degerler.withIndex().filter { it.index != i && it.value != null && it.value != x }.map { it.value!! }.distinct()
+            if (altKumeToplami(digerleri, x)) "TOPLAM (diğer kalemlerin toplamı) — $satir" else satir
+        }
+    }
+
+    private fun altKumeToplami(d: List<Long>, hedef: Long): Boolean {
+        if (d.size > 14) return false
+        for (mask in 1 until (1 shl d.size)) {
+            if (Integer.bitCount(mask) < 2) continue
+            var t = 0L
+            for (j in d.indices) if (mask and (1 shl j) != 0) t += d[j]
+            if (t == hedef) return true
+        }
+        return false
+    }
 
     fun tutarlar(t: String): List<String> =
         tutarRe.findAll(t).map { "${it.groupValues[1]} ${if (it.groupValues[2].startsWith("T") || it.groupValues[2] == "₺") "TL" else it.groupValues[2]}" }

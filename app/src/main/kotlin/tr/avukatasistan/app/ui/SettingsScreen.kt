@@ -57,6 +57,19 @@ fun SettingsScreen(st: UiState, vm: AppViewModel) {
                 }
             }
 
+            AppCard {
+                SectionLabel("Ekran paylaşımı")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ekran paylaşımına izin ver", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = st.ekranPaylasimi, onCheckedChange = vm::setEkranPaylasimi)
+                }
+                Text(
+                    if (st.ekranPaylasimi) "AÇIK: ekran görüntüsü, kayıt ve bilgisayara yansıtma (scrcpy) mümkün. İşiniz bitince kapatın; uygulama yeniden açılınca kendiliğinden kapanır."
+                    else "Kapalı: ekran görüntüsü, ekran kaydı ve yansıtma engelli (müvekkil verisi görünmesin). Telefonu USB ile bilgisayara yansıtmak için açın.",
+                    style = MaterialTheme.typography.bodySmall, color = if (st.ekranPaylasimi) Renk.Kirmizi else Renk.Soluk,
+                )
+            }
+
             var url by rememberSaveable(st.serverUrl) { mutableStateOf(st.serverUrl) }
             var token by rememberSaveable { mutableStateOf("") }
             AppCard {
@@ -74,6 +87,36 @@ fun SettingsScreen(st: UiState, vm: AppViewModel) {
                     SecondaryButton("Bağlantıyı sına", vm::baglantiSina, enabled = !busy && st.serverUrl.isNotBlank())
                 }
                 st.baglantiRaporu?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+
+            var orAnahtar by rememberSaveable { mutableStateOf("") }
+            var orModel by rememberSaveable(st.buyukModelAdi) { mutableStateOf(st.buyukModelAdi) }
+            var dkUrl by rememberSaveable(st.doktrinUrl) { mutableStateOf(st.doktrinUrl) }
+            var dkToken by rememberSaveable { mutableStateOf("") }
+            AppCard {
+                SectionLabel("Büyük model (OpenRouter, isteğe bağlı)")
+                Text(
+                    "Yalnızca maskeli not ya da soru gönderilir, her gönderimden önce metni görüp onaylarsınız. Yalnız veri saklamayan (ZDR) sağlayıcılar kullanılır. " +
+                        "Model, Kendi Yargı ve Doktrin aramalarını telefon üzerinden yapar. Kullandıkça OpenRouter hesabınızdan ücret alınır.",
+                    style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
+                )
+                OutlinedTextField(
+                    value = orAnahtar, onValueChange = { orAnahtar = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    label = { Text(if (st.buyukAnahtarVar) "OpenRouter anahtarı (kayıtlı; değiştirmek için yazın)" else "OpenRouter anahtarı") },
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                OutlinedTextField(value = orModel, onValueChange = { orModel = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    label = { Text("Model (ör. anthropic/claude-sonnet-4.5)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
+                OutlinedTextField(value = dkUrl, onValueChange = { dkUrl = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    label = { Text("Doktrin sunucusu adresi (varsa, https)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
+                OutlinedTextField(
+                    value = dkToken, onValueChange = { dkToken = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    label = { Text(if (st.doktrinTokenSet) "Doktrin erişim anahtarı (kayıtlı; değiştirmek için yazın)" else "Doktrin erişim anahtarı (varsa)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                PrimaryButton("Kaydet", { vm.saveBuyuk(orAnahtar.ifBlank { null }, orModel, dkUrl, dkToken.ifBlank { null }); orAnahtar = ""; dkToken = "" }, enabled = !busy)
             }
 
             AppCard {
@@ -98,7 +141,7 @@ fun SettingsScreen(st: UiState, vm: AppViewModel) {
                 if (silOnay) androidx.compose.material3.AlertDialog(
                     onDismissRequest = { silOnay = false },
                     title = { Text("Tüm veriler silinsin mi?") },
-                    text = { Text("Açık belge, özetler, sohbet, kasa (gerçek isimler), seri davalar ve Kendi Yargı sunucu ayarı kalıcı olarak silinir. Model dosyası kalır. Geri alınamaz.") },
+                    text = { Text("Açık belge, özetler, sohbet, kasa (gerçek isimler), seri davalar ve dava klasörleri kalıcı olarak silinir. Kendi Yargı sunucu ayarı ve model dosyası kalır. Geri alınamaz.") },
                     confirmButton = {
                         androidx.compose.material3.TextButton(onClick = { silOnay = false; vm.wipeEverything() }) { Text("Sil", color = Renk.Kirmizi) }
                     },

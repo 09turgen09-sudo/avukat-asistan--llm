@@ -34,6 +34,12 @@ AÇIKLAMALAR:
 Talep: 45.000,00 TL manevi tazminat.
 """.trimIndent()
 
+    @Test fun yanYanaKanunAtiflariKarismaz() {
+        // Telefon testi: "4857 sayılı İş Kanunu, 1475 sayılı Kanunun 14. maddesi" → yanlışlıkla "4857 m.14" çıkıyordu.
+        val m = KuralCikarim.mevzuat("HUKUKİ NEDENLER : 4857 sayılı İş Kanunu, 1475 sayılı Kanunun 14. maddesi, 7036 sayılı İş Mahkemeleri Kanunu.")
+        kotlin.test.assertEquals(listOf("1475/14"), m.map { "${it.kanunNo}/${it.madde}" })
+    }
+
     @Test fun precedentNumbersStayButOwnFileIsMasked() {
         val r = MaskingEngine().mask(ornekIdari)
         val m = r.maskedText
@@ -151,5 +157,54 @@ disiplin cezası, savunma hakkı, kınama, [KISI_1]
         val r = MaskingEngine().mask(ornekIdari)
         val t = DevirNotuYazici.yaz(r.maskedText, modelCiktisi, DevirGirdisi(bosanma), r.vault).metin
         assertTrue(t.contains("İSTENEN ÜRÜN: Boşanma davası → Dava dilekçesi (Hukuk (özel hukuk) yargısı) · beceri: hukuk-yargilamasi-dilekceleri"), t)
+    }
+
+    @Test
+    fun tutarKalemleriVeBaslikMahkemesi() {
+        val doc = """
+            T.C.
+            İSTANBUL ANADOLU
+            21. İŞ MAHKEMESİ HAKİMLİĞİ'NE
+
+            DAVACI : Gökhan KUYTU
+            TALEP: Kıdem tazminatı 38.420,00 TL; ihbar tazminatı 12.300,50 TL.
+            Son aylık brüt ücret 41.250,00 TL olup fazla mesai alacağı için şimdilik 5.000 TL talep edilmektedir.
+        """.trimIndent()
+        val r = MaskingEngine().mask(doc)
+        val b = KuralCikarim.cikar(r.maskedText)
+        assertTrue(b.mahkemeler.isNotEmpty(), b.toString())
+        assertTrue(b.mahkemeler.first().contains("21. İş Mahkemesi"), b.mahkemeler.toString())
+        assertTrue(b.tutarKalemleri.any { it.startsWith("Kıdem tazminatı") && it.endsWith("38.420,00 TL") }, b.tutarKalemleri.toString())
+        assertTrue(b.tutarKalemleri.any { it.startsWith("ihbar tazminatı") && it.endsWith("12.300,50 TL") }, b.tutarKalemleri.toString())
+        assertTrue(b.tutarKalemleri.any { it.contains("brüt ücret") && it.endsWith("41.250,00 TL") }, b.tutarKalemleri.toString())
+        val t = DevirNotuYazici.yaz(r.maskedText, "", DevirGirdisi(Urun.entries.first()), r.vault).metin
+        assertTrue(t.contains("TUTAR KALEMLERİ"), t)
+    }
+
+    @Test
+    fun ilkSatirdanMahkeme() {
+        assertEquals("İstanbul Anadolu 21. İş Mahkemesi", KuralCikarim.baslikMahkemesi("İSTANBUL ANADOLU 21. İŞ MAHKEMESİ HAKİMLİĞİ'NE\n\nDAVACI: x"))
+    }
+
+    @Test
+    fun isDavasiOrnegiMahkemeVeTutarlar() {
+        val r = MaskingEngine().mask(res("02-is-davasi-kidem-ihbar.txt"))
+        val b = KuralCikarim.cikar(r.maskedText)
+        assertEquals("İstanbul Anadolu 21. İş Mahkemesi", b.mahkemeler.firstOrNull(), b.mahkemeler.toString())
+        assertEquals("İstanbul Anadolu 21. İş Mahkemesi", KuralCikarim.baslikMahkemesi("İSTANBUL ANADOLU 21. İŞ MAHKEMESİ SAYIN HAKİMLİĞİNE\n"))
+        assertTrue(b.tutarKalemleri.none { it.contains('\t') || it.contains("(şimdilik") }, b.tutarKalemleri.toString())
+        assertTrue(b.tutarKalemleri.count { it.startsWith("TOPLAM") && it.endsWith("38.420,00 TL") } == 2, b.tutarKalemleri.toString())
+        assertTrue(b.tutarKalemleri.none { it.startsWith("TOPLAM") && it.contains("20.000,00") }, b.tutarKalemleri.toString())
+        val n = DevirNotuYazici.yaz(r.maskedText, "", DevirGirdisi(Urun.entries.first()), r.vault)
+        assertTrue(n.gonderilebilir, n.sizintilar.toString())
+    }
+
+    @Test
+    fun sizintiYeriGosterilir() {
+        val r = MaskingEngine().mask("DAVACI: Kadir BOZDOĞAN")
+        val l = OutboundGuard().check("## OLAYLAR\n- Davacı Bozdoğan işten çıkarıldı.", r.vault)
+        assertTrue(l.isNotEmpty())
+        assertTrue(l.first().aciklama().contains("OLAYLAR") && l.first().aciklama().contains("işten"), l.first().aciklama())
+        assertFalse(l.first().aciklama().contains("Bozdoğan"), l.first().aciklama())
     }
 }

@@ -38,7 +38,15 @@ class MaskingVault {
         val tag = m.groupValues[1].ifEmpty { m.groupValues[3] }
         val num = m.groupValues[2].ifEmpty { m.groupValues[4] }
         val type = EntityType.fromTag(tag) ?: return@replace m.value
-        byPlaceholder["[${type.tag}_$num]"] ?: m.value
+        val orijinal = byPlaceholder["[${type.tag}_$num]"] ?: return@replace m.value
+        val ek = m.groups[6]?.value
+        // Model gerçek adı bilmediği için ekleri tahminle yazar ("[KISI_1]'in"); ek, gerçek değere göre uyumlanır.
+        val baglac = m.groups[8]?.value
+        when {
+            ek != null -> orijinal + m.groupValues[5] + EkUyumu.uyumla(orijinal, ek)
+            baglac != null -> orijinal + m.groupValues[7] + EkUyumu.baglac(orijinal, baglac)
+            else -> orijinal
+        }
     }
 
     @Synchronized
@@ -96,7 +104,7 @@ class MaskingVault {
 
         // "[KISI_1]", "[kisi 1]", "KISI_1" kabul edilir; "kart 2" gibi düz metin kabul edilmez.
         private val LOOSE_PLACEHOLDER = Regex(
-            "(?i)\\[\\s*($TAGS)[_ ](\\d+)\\s*]|(?<![\\p{L}_])($TAGS)_(\\d+)(?![\\d])",
+            "(?i)(?:\\[\\s*($TAGS)[_ ](\\d+)\\s*]|(?<![\\p{L}_])($TAGS)_(\\d+)(?![\\d]))(?:(['’])(\\p{L}+)|(\\s+)(d[ae])(?![\\p{L}\\d]))?",
         )
 
         fun deserialize(bytes: ByteArray): MaskingVault {
