@@ -473,6 +473,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (plan.arama.isBlank()) throw IllegalStateException("arama ifadesi çıkarılamadı")
         val c = client()
         val odak = P.odak(plan.arama, konu)
+        // İdari konularda kararlar Danıştay'dan aranır (testte Yargıtay araması idari süre sorusuna hukuk kararı getirdi).
+        val mahkeme = konu?.mahkeme ?: "yargitay"
         // 1) Anlamsal arama: soru cümlesine anlamca en yakın kararlar (anahtar kelime aramasının tarihe göre sıralı,
         //    çoğu zaman ilgisiz sonuçları yerine). Çalışmazsa 2) eski anahtar kelime aramasına düşülür.
         setBusy(Busy("Kendi Yargı'da anlamsal arama (yaklaşık 1 dakika)", cancellable = true))
@@ -482,8 +484,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             P.genisletmeler(plan.arama).take(2).map { SorguIyilestirici.iyilestir(it) },
         )
         val anlamsal = runCatching {
-            runCatching { c.semantikAra(anahtarlar, soruCumlesi.ifBlank { plan.arama }, "yargitay", 5, ADAY_SAYISI, vault) }
-                .recoverCatching { e -> if (e is BlockedQueryException) c.semantikAra(anahtarlar, plan.arama, "yargitay", 5, ADAY_SAYISI, vault) else throw e }
+            runCatching { c.semantikAra(anahtarlar, soruCumlesi.ifBlank { plan.arama }, mahkeme, 5, ADAY_SAYISI, vault) }
+                .recoverCatching { e -> if (e is BlockedQueryException) c.semantikAra(anahtarlar, plan.arama, mahkeme, 5, ADAY_SAYISI, vault) else throw e }
                 .getOrThrow().kararlar
         }
         var giden = "anlamsal: " + anahtarlar.joinToString(" | ")
@@ -502,7 +504,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             var kararlar = emptyList<KararOzet>()
             for (q in P.genisletmeler(plan.arama)) {
                 giden = SorguIyilestirici.iyilestir(q)
-                kararlar = c.kararAra(giden, "yargitay", 1, vault).kararlar
+                kararlar = c.kararAra(giden, mahkeme, 1, vault).kararlar
                 if (kararlar.isNotEmpty()) break
             }
             giden = "anahtar kelime (anlamsal: ${anlamsal.exceptionOrNull()?.message ?: "sonuç yok"}): $giden"
@@ -550,7 +552,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(chatStreaming = kaynakKasasi.unmask(partial)) }
             }.trim()
             val raw = KaynakMaskesi.kaynakEtiketleriniAc(raw0, kaynakKasasi, vault)
-            val d = CevapDenetimi.denetle(raw, vault, kaynaklar, SoruBolucu.bol(maskedQ).size)
+            val d0 = CevapDenetimi.denetle(raw, vault, kaynaklar, SoruBolucu.bol(maskedQ).size)
+            val d = d0.copy(metin = tr.avukatasistan.workflow.CevapDuzeni.duzenle(d0.metin, kaynaklar))
             val ekUyari = if (_state.value.kaynakOtomatik && _state.value.kaynakTabloDisi && kaynaklar.isNotEmpty())
                 listOf("Kaynaklar otomatik arandı ve konu tablosunda yok; kararlar soruyla ilgisiz olabilir. Künyeleri İçtihat ekranından kontrol edin.") else emptyList()
             val cevap = ChatMsg(false, d.metin, listOfNotNull(kaynakUyarisi) + d.uyarilar + ekUyari, kaynaklar.size)

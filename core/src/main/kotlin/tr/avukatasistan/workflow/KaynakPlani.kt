@@ -50,7 +50,10 @@ object KaynakPlani {
      * arama kelimeleri çok genel kaldı ("işten ayrılma tazminatları") ve alakasız karar getirdi; madde numarası da
      * önermedi. Eşleşen konu varsa model çağrılmaz. Her grup "bunlardan biri geçsin", tüm gruplar "hepsi geçsin" demektir.
      */
-    data class Konu(val ad: String, val gruplar: List<List<String>>, val arama: String, val maddeler: List<Pair<String, String>>, val odak: String = "")
+    data class Konu(
+        val ad: String, val gruplar: List<List<String>>, val arama: String, val maddeler: List<Pair<String, String>>,
+        val odak: String = "", val mahkeme: String = "yargitay",
+    )
 
     /** Uzun kararda hangi pasajların alınacağı: konunun odak ifadesi ya da arama parçalarının "OR" ile bağlanmışı. */
     fun odak(arama: String, konu: Konu?): String = konu?.odak?.takeIf { it.isNotBlank() }
@@ -97,7 +100,17 @@ object KaynakPlani {
         Konu("Vasiyetnamenin iptali", listOf(listOf("vasiyetname")), "\"vasiyetnamenin iptali\" ehliyet", listOf("4721" to "557", "4721" to "559")),
         Konu("HAGB", listOf(listOf("hükmün açıklanmasının geri bırakılması", "hagb")), "\"hükmün açıklanmasının geri bırakılması\" \"denetim süresi\"", listOf("5271" to "231")),
         Konu("İdari dava süresi", listOf(listOf("idari dava", "iptal davası", "tam yargı", "idare mahkemesi", "idareye başvur"), listOf("süre", "gün", "zamanaşım", "ne zaman")),
-            "\"dava açma süresi\" \"idari işlem\"", listOf("2577" to "7", "2577" to "11", "2577" to "13")),
+            "\"dava açma süresi\" \"idari işlem\"", listOf("2577" to "7", "2577" to "11"), mahkeme = "danistay"),
+        // 12 soruluk telefon testinde tablo dışı kalıp yanlış/ilgisiz cevaplanan konular ve sık sorulan süreler.
+        Konu("İzinsiz alt kira", listOf(listOf("kiracı", "kiralanan", "kiraladığım", "evimi", "kirada"), listOf("başkasına kirala", "başkasına kiraya", "alt kira", "devretmiş", "başkasına devret", "izinsiz")),
+            "\"alt kira\" \"yazılı rıza\" tahliye", listOf("6098" to "322", "6098" to "316")),
+        Konu("Yıllık izin ücreti", listOf(listOf("yıllık izin", "izinlerimi", "izin ücreti", "kullanılmayan izin")), "\"yıllık izin ücreti\" \"kullanılmayan\"", listOf("4857" to "59", "4857" to "53")),
+        Konu("Tahliye taahhüdü", listOf(listOf("tahliye taahhüd", "tahliye taahhüt")), "\"tahliye taahhüdü\" \"bir ay\"", listOf("6098" to "352")),
+        Konu("Anlaşmalı boşanma", listOf(listOf("anlaşmalı boşan", "anlaşarak boşan")), "\"anlaşmalı boşanma\" protokol", listOf("4721" to "166")),
+        Konu("Kanun yolu süresi", listOf(listOf("istinaf", "temyiz"), listOf("süre", "gün", "hafta", "ne zaman", "kaç")), "istinaf \"başvuru süresi\" tebliğ", listOf("6100" to "345", "5271" to "273")),
+        Konu("Bilirkişi raporuna itiraz", listOf(listOf("bilirkişi"), listOf("itiraz", "karşı")), "\"bilirkişi raporuna itiraz\" \"iki hafta\"", listOf("6100" to "281")),
+        Konu("Ödeme emrine itiraz", listOf(listOf("ödeme emri", "icra takibi", "icra takibine", "takibe itiraz"), listOf("itiraz", "süre", "gün")),
+            "\"ödeme emrine itiraz\" süre", listOf("2004" to "62", "2004" to "168")),
         Konu("Haksız fiil tazminatı", listOf(listOf("haksız fiil")), "\"haksız fiil\" \"maddi tazminat\" kusur", listOf("6098" to "49")),
     )
 

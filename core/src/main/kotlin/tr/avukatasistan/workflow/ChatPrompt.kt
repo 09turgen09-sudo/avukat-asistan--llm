@@ -84,11 +84,11 @@ object ChatPrompt {
             past.forEach { (user, text) -> sb.append(if (user) "Avukat: " else "Yardımcı: ").append(cut(text, MESAJ_BUTCESI)).append('\n') }
         }
         if (kaynakli) {
-            sb.append("\nNASIL CEVAPLAYACAKSIN: Üç bölüm yaz.\n")
+            sb.append("\nNASIL CEVAPLAYACAKSIN: İki bölüm yaz.\n")
             sb.append("Sonuç: her istenen şey için hükmü ayrı cümleyle söyle (alır/alamaz, açılabilir/açılamaz ve nedeni). Tek kelimelik genel bir evet/hayır ile başlama. Soru birden çok şey soruyorsa (ör. iki ayrı tazminat, hak ve süre) hiçbirini atlama.\n")
             sb.append("Şartlar ve süreler: kaynaklardaki dava açma süresi, zamanaşımı, ön başvuru ya da arabuluculuk şartı, ispat yükü gibi bilinmesi gerekenleri madde madde yaz; kaynaklarda yoksa bu bölümü yazma.\n")
-            sb.append("Dayanak: kullandığın kanun maddelerini, uygulama notunu ve karar künyelerini KAYNAKLAR'daki başlıktan aynen kopyalayarak listele.\n")
-            sb.append("Her hükmün arkasına parantez içinde dayanağını yaz. Sorunun konusu dışındaki hükümleri (ör. maddenin ilgisiz fıkraları) yazma. Aynı cümleyi tekrarlama; en fazla 10 cümle.\n")
+            sb.append("Dayanak listesi yazma; uygulama onu kendisi ekler. Her hükmün arkasına parantez içinde dayanağını (KAYNAKLAR'daki başlığı aynen) yaz. ")
+            sb.append("Sorunun konusu dışındaki hükümleri (ör. maddenin ilgisiz fıkraları) yazma. Bir cümleyi iki bölümde tekrarlama; en fazla 10 cümle.\n")
         }
         if (sorular.size > 1) sb.append("\nAvukatın ${sorular.size} sorusu var; her birini kendi numarasıyla cevapla.\n")
         sb.append("\nAvukat: ")

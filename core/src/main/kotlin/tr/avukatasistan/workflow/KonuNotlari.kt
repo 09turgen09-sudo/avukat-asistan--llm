@@ -135,6 +135,34 @@ object KonuNotlari {
             "Vasiyetname; ehliyetsizlik, irade sakatlığı, hukuka veya ahlaka aykırılık ya da şekil eksikliği nedenleriyle iptal ettirilebilir (4721 sayılı TMK md. 557). " +
             "Dava hakkı, davacının tasarrufu, iptal sebebini ve kendisinin hak sahibi olduğunu öğrenmesinden itibaren 1 yıl ve her halde vasiyetnamenin açılmasından itibaren 10 yıl geçmekle düşer; " +
             "iyiniyetli olmayan davalılara karşı bu süre 20 yıldır (TMK md. 559).",
+        "İzinsiz alt kira" to
+            "Konut ve çatılı işyeri kiralarında kiracı, kiraya verenin yazılı rızası olmadıkça kiralananı başkasına kiralayamaz ve kullanım hakkını devredemez (6098 sayılı TBK md. 322/2). " +
+            "İzinsiz alt kira kiracının özenle kullanma ve sözleşmeye uygun kullanma borcuna aykırılıktır: kiraya veren en az 30 gün süre vererek aykırılığın giderilmesini, aksi halde sözleşmeyi feshedeceğini yazılı olarak ihtar eder; " +
+            "süre içinde giderilmezse sözleşmeyi feshedip tahliye davası açabilir (TBK md. 316). Kira uyuşmazlıklarında dava öncesi arabuluculuk dava şartıdır (6325 sayılı Kanun md. 18/B).",
+        "Yıllık izin ücreti" to
+            "İş sözleşmesi hangi nedenle sona ererse ersin, işçinin hak kazanıp kullanmadığı yıllık izin sürelerinin ücreti sözleşmenin sona erdiği tarihteki ücret üzerinden ödenir; " +
+            "bu ücretin zamanaşımı sözleşmenin sona erdiği tarihten başlar (4857 sayılı Kanun md. 59) ve 5 yıldır (4857 ek md. 3). " +
+            "Yıllık izin süreleri: hizmeti 1 yıldan 5 yıla kadar olanlara 14 gün, 5 yıldan fazla 15 yıldan az olanlara 20 gün, 15 yıl ve fazla olanlara 26 gün (4857 md. 53). " +
+            "İzinlerin kullandırıldığını ispat yükü işverendedir. Dava açmadan önce arabulucuya başvurmak dava şartıdır (7036 sayılı Kanun md. 3).",
+        "Tahliye taahhüdü" to
+            "Kiracı kiralananı belli bir tarihte boşaltmayı yazılı olarak üstlendiği halde boşaltmazsa, kiraya veren bu tarihten başlayarak 1 ay içinde icraya başvurarak veya dava açarak tahliye isteyebilir (6098 sayılı TBK md. 352/1). " +
+            "Yargıtay uygulamasında taahhüt kira sözleşmesinin kurulmasından sonra verilmiş olmalıdır; sözleşmeyle aynı anda alınan taahhüt geçersiz sayılır.",
+        "Anlaşmalı boşanma" to
+            "Evlilik en az 1 yıl sürmüşse eşlerin birlikte başvurması ya da bir eşin diğerinin davasını kabul etmesi halinde evlilik birliği temelinden sarsılmış sayılır (4721 sayılı TMK md. 166/3). " +
+            "Hakim tarafları bizzat dinler ve iradelerinin serbestçe açıklandığına kanaat getirmelidir; boşanmanın mali sonuçları ve çocukların durumu hakkındaki protokolü uygun bulmalıdır. " +
+            "Hakim protokolde gerekli gördüğü değişiklikleri yapabilir; bunlar taraflarca kabul edilirse boşanmaya karar verilir.",
+        "Kanun yolu süresi" to
+            "Hukuk davalarında istinaf süresi iki haftadır ve kararın usulen tebliğiyle işlemeye başlar (6100 sayılı HMK md. 345); temyiz süresi de kararın tebliğinden itibaren iki haftadır (HMK md. 361). " +
+            "Ceza davalarında istinaf, hükmün gerekçesiyle birlikte tebliğinden itibaren iki hafta içinde hükmü veren mahkemeye dilekçe verilerek ya da zabıt katibine beyanla yapılır (5271 sayılı CMK md. 273). " +
+            "Özel kanunlardaki farklı süreler saklıdır.",
+        "Bilirkişi raporuna itiraz" to
+            "Taraflar bilirkişi raporunun kendilerine tebliğinden itibaren iki hafta içinde eksik hususların tamamlattırılmasını, belirsiz hususların açıklattırılmasını ya da yeni bilirkişi atanmasını isteyebilir (6100 sayılı HMK md. 281/1). " +
+            "İtirazın bu sürede hazırlanması çok zor ya da teknik bir çalışma gerektiriyorsa, aynı süre içinde başvurulursa bir defaya mahsus en çok iki haftalık ek süre verilebilir.",
+        "Ödeme emrine itiraz" to
+            "Genel haciz yoluyla takipte borçlu ödeme emrinin tebliğinden itibaren 7 gün içinde itirazını dilekçeyle ya da sözlü olarak icra dairesine bildirir; " +
+            "senetteki imzayı reddediyorsa bunu ayrıca ve açıkça belirtmelidir (2004 sayılı İİK md. 62). " +
+            "Kambiyo senetlerine dayalı takipte borca ve imzaya itiraz süresi ödeme emrinin tebliğinden itibaren 5 gündür ve itiraz icra mahkemesine yapılır (İİK md. 168, 169). " +
+            "Süresinde itiraz edilmezse takip kesinleşir.",
         "HAGB" to
             "Hükmün açıklanmasının geri bırakılması için: sanığa yüklenen suçtan dolayı 2 yıl veya daha az hapis ya da adli para cezası verilmiş olmalı, sanık daha önce kasıtlı bir suçtan mahkum olmamış olmalı, " +
             "mahkeme sanığın yeniden suç işlemeyeceği kanaatine varmalı ve suçun mağdura verdiği zarar tamamen giderilmiş olmalıdır; sanık HAGB'yi kabul etmezse karar verilemez (5271 sayılı CMK md. 231). " +

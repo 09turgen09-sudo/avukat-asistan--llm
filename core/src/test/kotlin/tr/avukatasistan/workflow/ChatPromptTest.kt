@@ -32,7 +32,7 @@ class ChatPromptTest {
         val p = ChatPrompt.build("", null, emptyList(), "Tahliye davası açabilir miyiz? Süre nedir?", k)
         assertTrue(p.contains("KAYNAK 1 (kanun metni): 6098 sayılı Türk Borçlar Kanunu madde 352\n"))
         assertTrue(p.contains("KAYNAK 2 (karar): Yargıtay 3. Hukuk Dairesi, E. 2024/2951"))
-        assertTrue(p.contains("NASIL CEVAPLAYACAKSIN") && p.contains("Dayanak: kullandığın"))
+        assertTrue(p.contains("NASIL CEVAPLAYACAKSIN") && p.contains("Dayanak listesi yazma"))
         assertTrue(p.contains("1) Tahliye davası açabilir miyiz?\n2) Süre nedir?"))
     }
 
