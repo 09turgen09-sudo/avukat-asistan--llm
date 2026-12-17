@@ -23,7 +23,11 @@ object BuyukModelTalimati {
         - Süre ve zamanaşımını ilgili maddeden al (ör. işçilik alacakları: 4857 s. İş Kanunu ek m.3, beş yıl). Zamanaşımı hâkimce
           resen gözetilmez, ancak def'i olarak ileri sürülür; hak düşürücü süre resen gözetilir. Bunları karıştırma.
         - Tutarları devir notundaki TUTAR KALEMLERİ satırlarından aynen al; kalemleri karıştırma, toplam yazacaksan hesabı göster.
-        - BÜTÇE: toplam en çok 12 araç çağrısı. Birbirinden bağımsız çağrıları aynı turda birlikte iste. karar_getir'i yalnızca
+        - Kaynak belgede "şimdilik" ya da "fazlaya ilişkin haklar saklı" denen kalemi belirli alacağa çevirme: belirsiz alacak (HMK m.107)
+          ya da kısmi dava tercihini kaynak belgeye göre kur; çelişen kurgu (belirli alacak + fazlaya ilişkin hak saklı) yazma.
+        - Metinde gösterdiğin her madde numarasını mevzuat_madde_getir sonucuyla eşleştir (ör. fazla çalışma 4857 m.41'dir, m.63 değil).
+        - BÜTÇE: soru için en çok 12, ürün için en çok 18 araç çağrısı. Birbirinden bağımsız çağrıları aynı turda birlikte iste.
+          Bütçenin yarısını madde okumaya, yarısını içtihada ayır; yalnızca gerçekten gereken maddeleri getir. karar_getir'i
           en önemli 2-3 karar için kullan. Her çağrı avukata maliyettir.
         - Gereksiz araç çağırma. Çoğu soru 3-8 çağrıyla çözülür. Karar metnini okurken
           mümkünse yalnızca gerekçe bölümünü ya da aradığın ifadenin geçtiği yeri iste (bolum / aranan / azami_karakter); araç sonuçları uzunsa kısaltılır.

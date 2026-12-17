@@ -39,3 +39,13 @@ class EkUyumuTest {
         assertEquals("de", EkUyumu.uyumla("2026/123", "de"))
     }
 }
+
+class BaglacUyumuTest {
+    @Test
+    fun ayriYazilanDeDa() {
+        val v = MaskingVault()
+        val a = v.placeholderFor(EntityType.KISI, "Cengiz Bozdoğan")
+        val b = v.placeholderFor(EntityType.KISI, "Ali Demir")
+        assertEquals("Cengiz Bozdoğan da aynı işyerinde, Ali Demir de öyle; Ali Demir dedi.", v.unmask("$a de aynı işyerinde, $b da öyle; $b dedi."))
+    }
+}

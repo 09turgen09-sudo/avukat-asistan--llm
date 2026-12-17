@@ -66,7 +66,8 @@ class AracKoprusu(
         }
         @Suppress("UNCHECKED_CAST")
         val sonuc = runCatching { s.baglanti.cagir(c.ad, args as Map<String, Any?>) }.getOrElse { return "HATA: ${it.message?.take(300)}" }
-        return kisalt(sonuc)
+        // Kanun maddesi kısaltılınca hüküm kayboluyor (telefon testi: 1475 m.14 faiz fıkrası görülemedi); madde metni daha uzun tutulur.
+        return kisalt(sonuc, if (c.ad == "mevzuat_madde_getir") MADDE_SINIRI else sonucSiniri)
     }
 
     internal fun belgedeAra(ifade: String): String {
@@ -86,6 +87,7 @@ class AracKoprusu(
     companion object {
         const val BELGEDE_ARA = "belgede_ara"
         const val SONUC_SINIRI = 4_500
+        const val MADDE_SINIRI = 9_000
         private val TR = Locale.forLanguageTag("tr")
 
         /** Kendi Yargı'dan modele açılan araçlar (her biri ek maliyet; kullanıcının alanları: bankacılık, ceza, idare, ticaret). */

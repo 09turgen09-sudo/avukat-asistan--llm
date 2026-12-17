@@ -61,5 +61,14 @@ object EkUyumu {
         return if (buyuk) sonuc.uppercase(Turkish.LOCALE) else sonuc
     }
 
+    /** Ayrı yazılan "de/da" bağlacı: yalnız ünlü uyumu (sertleşmez). "Bozdoğan de" → "Bozdoğan da". */
+    fun baglac(kok: String, soz: String): String {
+        val kelime = kok.trimEnd().substringAfterLast(' ')
+        if (kelime.isEmpty() || !kelime.last().isLetter() || kelime.contains('.')) return soz
+        val son = sadelestir(Turkish.lower(kelime)).lastOrNull { it in UNLU } ?: return soz
+        val yeni = if (son in KALIN) "da" else "de"
+        return if (soz.firstOrNull()?.isUpperCase() == true) yeni.uppercase(Turkish.LOCALE) else yeni
+    }
+
     private fun sadelestir(s: String) = s.replace('â', 'a').replace('î', 'i').replace('û', 'u')
 }

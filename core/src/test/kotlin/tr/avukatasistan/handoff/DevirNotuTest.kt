@@ -193,6 +193,8 @@ disiplin cezası, savunma hakkı, kınama, [KISI_1]
         assertEquals("İstanbul Anadolu 21. İş Mahkemesi", b.mahkemeler.firstOrNull(), b.mahkemeler.toString())
         assertEquals("İstanbul Anadolu 21. İş Mahkemesi", KuralCikarim.baslikMahkemesi("İSTANBUL ANADOLU 21. İŞ MAHKEMESİ SAYIN HAKİMLİĞİNE\n"))
         assertTrue(b.tutarKalemleri.none { it.contains('\t') || it.contains("(şimdilik") }, b.tutarKalemleri.toString())
+        assertTrue(b.tutarKalemleri.count { it.startsWith("TOPLAM") && it.endsWith("38.420,00 TL") } == 2, b.tutarKalemleri.toString())
+        assertTrue(b.tutarKalemleri.none { it.startsWith("TOPLAM") && it.contains("20.000,00") }, b.tutarKalemleri.toString())
         val n = DevirNotuYazici.yaz(r.maskedText, "", DevirGirdisi(Urun.entries.first()), r.vault)
         assertTrue(n.gonderilebilir, n.sizintilar.toString())
     }

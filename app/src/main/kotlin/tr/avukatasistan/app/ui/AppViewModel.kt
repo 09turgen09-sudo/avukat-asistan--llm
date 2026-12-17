@@ -838,7 +838,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             val kopru = tr.avukatasistan.buyuk.AracKoprusu(sunucular, s.vault, if (istek.belgeyiKullan) s.maskedText else "")
             if (istek.maskeliSoru != null) _state.update { it.copy(chat = it.chat + ChatMsg(true, istek.maskeliSoru)) }
-            val sonuc = tr.avukatasistan.buyuk.BuyukModelAjani(tr.avukatasistan.buyuk.OpenRouterIstemci(ayar), kopru).calistir(
+            // Ürün (dilekçe): 14 çağrı madde okumaya gidiyor, içtihada yer kalmıyordu (telefon testi 0,49 $); 20'ye çıkarıldı.
+            val sonuc = tr.avukatasistan.buyuk.BuyukModelAjani(
+                tr.avukatasistan.buyuk.OpenRouterIstemci(ayar), kopru, azamiArac = if (istek.maskeliSoru == null) 20 else 14,
+            ).calistir(
                 tr.avukatasistan.buyuk.BuyukModelTalimati.icin(istek.beceri), istek.metin, s.vault,
                 ilerleme = { setBusy(Busy("Büyük model: $it", cancellable = true)) },
                 iptalMi = { !ctx.isActive },

@@ -261,7 +261,35 @@ object KuralCikarim {
             if (etiket.count { it.isLetter() } < 3) null
             else "$etiket: ${m.groupValues[1]} ${if (m.groupValues[2].startsWith("T") || m.groupValues[2] == "₺") "TL" else m.groupValues[2]}"
         }.toList()
-    }.distinct().take(15)
+    }.distinct().take(15).let(::toplamlariIsaretle)
+
+    private fun sayi(satir: String): Long? = Regex("([\\d.]+(?:,\\d{1,2})?) \\S+$").find(satir)?.groupValues?.get(1)
+        ?.replace(".", "")?.replace(',', '.')?.toBigDecimalOrNull()?.movePointRight(2)?.toLong()
+
+    /**
+     * Başka kalemlerin toplamına eşit olan tutar "TOPLAM" diye işaretlenir (telefon testi: dava değeri 38.420 TL,
+     * cümle ortasından alınan etiketle ayrı bir kalem sanıldı).
+     */
+    private fun toplamlariIsaretle(liste: List<String>): List<String> {
+        val degerler = liste.map(::sayi)
+        if (degerler.size < 3 || degerler.size > 15) return liste
+        return liste.mapIndexed { i, satir ->
+            val x = degerler[i] ?: return@mapIndexed satir
+            val digerleri = degerler.withIndex().filter { it.index != i && it.value != null && it.value != x }.map { it.value!! }.distinct()
+            if (altKumeToplami(digerleri, x)) "TOPLAM (diğer kalemlerin toplamı) — $satir" else satir
+        }
+    }
+
+    private fun altKumeToplami(d: List<Long>, hedef: Long): Boolean {
+        if (d.size > 14) return false
+        for (mask in 1 until (1 shl d.size)) {
+            if (Integer.bitCount(mask) < 2) continue
+            var t = 0L
+            for (j in d.indices) if (mask and (1 shl j) != 0) t += d[j]
+            if (t == hedef) return true
+        }
+        return false
+    }
 
     fun tutarlar(t: String): List<String> =
         tutarRe.findAll(t).map { "${it.groupValues[1]} ${if (it.groupValues[2].startsWith("T") || it.groupValues[2] == "₺") "TL" else it.groupValues[2]}" }
