@@ -67,12 +67,17 @@ fun AppRoot(vm: AppViewModel) {
         onDispose { view.keepScreenOn = false }
     }
     AvukatTheme {
+        // Ana sayfada geri tuşu uygulamayı kapatır ve süren işi (özet, dilekçe, arama) yarıda keser; iş sürerken uyarılır.
+        BackHandler(enabled = st.screen == Screen.HOME && busy) { vm.uyar("İş sürüyor. Bitmesini bekleyin ya da önce \"Durdur\"a basın; geri tuşu uygulamayı kapatıp işi yarıda keser.") }
         BackHandler(enabled = st.screen != Screen.HOME) {
             when {
                 // Klasörde önce açık görünüm, sonra klasör kapanır; yazım denetimi geldiği ekrana döner.
                 st.screen == Screen.KLASOR && st.klasorGorunum != null -> vm.klasorGorunumKapat()
                 st.screen == Screen.KLASOR && st.aktifKlasorId != null -> vm.klasorKapat()
                 st.screen == Screen.YAZIM -> vm.yazimKapat()
+                st.screen == Screen.CASELAW && st.decisionText != null -> vm.closeDecision()
+                st.screen == Screen.SERI && st.seriKurulum != null -> vm.seriKurulumKapat()
+                st.screen == Screen.SERI && st.aktifSeriId != null -> vm.seriKapat()
                 else -> vm.go(if (st.screen == Screen.SUMMARY) Screen.DOCUMENT else Screen.HOME)
             }
         }
@@ -173,7 +178,16 @@ private fun HomeScreen(st: UiState, vm: AppViewModel) {
             AppCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel("Açık dosya", Modifier.weight(1f))
-                    if (s.hasDocument) TextButton(onClick = vm::clearSession, enabled = !busy) { Text("Kapat ve sil", color = Renk.Kirmizi) }
+                    // Geri alınamaz: belge, özet, taslak ve sohbet gider; önce sorulur.
+                    var kapatOnay by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    if (s.hasDocument) TextButton(onClick = { kapatOnay = true }, enabled = !busy) { Text("Kapat ve sil", color = Renk.Kirmizi) }
+                    if (kapatOnay) androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { kapatOnay = false },
+                        title = { Text("Açık dosya kapatılsın mı?") },
+                        text = { Text("Açık belge, özetler, dilekçe taslağı, sohbet ve bu belgenin kasası (gerçek isimler) telefondan silinir. Dava klasörleri ve seri davalar kalır. Geri alınamaz.") },
+                        confirmButton = { TextButton(onClick = { kapatOnay = false; vm.clearSession() }) { Text("Kapat ve sil", color = Renk.Kirmizi) } },
+                        dismissButton = { TextButton(onClick = { kapatOnay = false }) { Text("Vazgeç") } },
+                    )
                 }
                 if (s.hasDocument) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

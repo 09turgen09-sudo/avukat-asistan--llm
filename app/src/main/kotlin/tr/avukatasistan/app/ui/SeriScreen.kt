@@ -179,7 +179,15 @@ private fun SeriIslemEkrani(st: UiState, seri: tr.avukatasistan.seri.SeriKaydi, 
                         "${sonuclar.size} dilekçe · ${sonuclar.count { it.kiyas.durum == Kiyas.Durum.AYNI && it.hata == null }} aynı · $hazir hazır",
                         style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = vm::seriSonuclariTemizle, enabled = !busy) { Text("Temizle") }
+                    var temizleOnay by remember { mutableStateOf(false) }
+                    TextButton(onClick = { if (hazir > 0) temizleOnay = true else vm.seriSonuclariTemizle() }, enabled = !busy) { Text("Temizle") }
+                    if (temizleOnay) AlertDialog(
+                        onDismissRequest = { temizleOnay = false },
+                        title = { Text("Sonuçlar temizlensin mi?") },
+                        text = { Text("$hazir hazır cevap dilekçesi listeden silinir. Klasöre kaydetmediyseniz yeniden üretmeniz gerekir.") },
+                        confirmButton = { TextButton(onClick = { temizleOnay = false; vm.seriSonuclariTemizle() }) { Text("Temizle", color = Renk.Kirmizi) } },
+                        dismissButton = { TextButton(onClick = { temizleOnay = false }) { Text("Vazgeç") } },
+                    )
                 }
                 sonuclar.forEachIndexed { i, r ->
                     SonucKarti(i, r, tr.avukatasistan.seri.SablonMotoru.alanlar(seri.sablon), vm, busy) { metin, ad ->

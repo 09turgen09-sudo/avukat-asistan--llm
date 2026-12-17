@@ -181,6 +181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     seriler = seriler,
                     klasorler = store.get(KLASORLER)?.let { b -> runCatching { tr.avukatasistan.dosya.DavaKlasoru.oku(b) }.getOrNull() }.orEmpty(),
                     session = s ?: Session(),
+                    draft = it.draft ?: taslakOku(),
                     serverUrl = server?.getOrNull(0).orEmpty(),
                     serverTokenSet = !server?.getOrNull(1).isNullOrBlank(),
                 )
@@ -192,6 +193,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Yeni belge ekranından "Claude ile hazırla": özet ekranına geçer ve ürünü önceden seçer. */
     fun prepareForClaude(templateId: String) = _state.update { it.copy(handoffTemplateId = templateId, screen = Screen.SUMMARY, message = null) }
+    fun uyar(metin: String) = msg(metin)
+
     fun dismissMessage() = _state.update { it.copy(message = null) }
     private fun msg(m: String) = _state.update { it.copy(message = m) }
 
@@ -369,6 +372,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearSession() {
         _state.value.session.vault.clear()
         store.delete(SESSION)
+        taslakJob?.cancel()
+        store.delete(TASLAK)
         _state.update { it.copy(session = Session(), maskCounts = emptyMap(), draft = null, search = null, decisionText = null, devir = null, chat = emptyList(), kaynaklar = emptyList(), gidenSorgu = null) }
         msg("Oturum silindi.")
     }
@@ -384,11 +389,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             setBusy(Busy("Dilekçe taslağı yazılıyor (1-3 dk)", partial = partial, cancellable = true))
         }
         _state.update { it.copy(draft = d) }
+        taslakKaydet()
         // Kasa yeni etiketler aldıysa şifreli olarak kaydet.
         store.put(SESSION, _state.value.session.serialize())
     }
 
-    fun updateDraftText(text: String) = _state.update { it.copy(draft = it.draft?.copy(text = text)) }
+    fun updateDraftText(text: String) {
+        _state.update { it.copy(draft = it.draft?.copy(text = text)) }
+        taslakKaydetGecikmeli()
+    }
+
+    // Taslak telefonda şifreli saklanır: Android arka plandaki uygulamayı (2,5 GB model yüzünden sık) kapatınca
+    // yazılan ya da düzeltilen dilekçe kaybolmasın.
+    private var taslakJob: kotlinx.coroutines.Job? = null
+
+    private fun taslakKaydetGecikmeli() {
+        taslakJob?.cancel()
+        taslakJob = viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(1500)
+            taslakKaydet()
+        }
+    }
+
+    private fun taslakKaydet() {
+        val d = _state.value.draft
+        if (d == null) store.delete(TASLAK)
+        else store.putString(TASLAK, listOf(d.text, d.maskedBody, d.warnings.joinToString("\u0001")).joinToString("\u0000"))
+    }
+
+    private fun taslakOku(): PetitionDraft? = store.getString(TASLAK)?.split('\u0000')?.takeIf { it.size == 3 }?.let {
+        PetitionDraft(it[0], it[1], it[2].split('\u0001').filter { w -> w.isNotBlank() })
+    }
 
 
     // ---------- Sohbet (telefondaki model) ----------
@@ -634,7 +665,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * İçtihat araması. Varsayılan anlamsal aramadır (semantik_karar_ara: sorunun anlamına en yakın kararlar);
      * sunucuda anlamsal arama çalışmazsa ya da [anlamsal] kapalıysa anahtar kelime aramasına (karar_ara) düşülür.
      */
-    fun search(q: String, mahkeme: String, anlamsal: Boolean = true) = launchTask(if (anlamsal) "Anlamsal arama (yaklaşık 1 dakika)" else "Kendi sunucunuzda aranıyor") {
+    fun search(q: String, mahkeme: String, anlamsal: Boolean = true) = launchTask(if (anlamsal) "Anlamsal arama (yaklaşık 1 dakika)" else "Kendi sunucunuzda aranıyor", cancellable = true) {
         try {
             val vault = _state.value.session.vault
             if (anlamsal) {
@@ -979,6 +1010,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun cancel() {
         llm?.cancel()
         job?.cancel()
+        // Sunucu isteği sürerken iş hemen duramaz (yanıt gelince durur); kullanıcı düğmenin çalışmadığını sanmasın.
+        _state.value.busy?.let { b -> setBusy(b.copy(label = "Durduruluyor… (sürmekte olan adım bitince)", cancellable = false, partial = "")) }
     }
 
     fun wipeEverything() {
@@ -988,6 +1021,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Sunucu adresi ve anahtarı müvekkil verisi değil; her silmede elle yeniden yazılmasın diye korunur.
         // Anahtar (Keystore) da silindiği için yeni anahtarla yeniden şifrelenir.
         val sunucu = store.getString(SERVER)
+        taslakJob?.cancel()
         store.wipeAll()
         if (!sunucu.isNullOrBlank()) store.putString(SERVER, sunucu)
         client = null
@@ -1010,7 +1044,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Throwable) {
                 // Hata mesajlarında belge içeriği yoktur (çekirdek bunu garanti eder).
                 msg(
-                    if (e is java.io.IOException) "Sunucu: " + BaglantiTesti.aciklama(e) + ". Ayarlar → \"Bağlantıyı sına\" ile nedenini görün."
+                    if (e is java.io.IOException) "Sunucu: " + BaglantiTesti.aciklama(e) + ". " + tailscaleIpucu(e) + "Ayarlar → \"Bağlantıyı sına\" ile nedenini görün."
                     else e.message ?: e.javaClass.simpleName,
                 )
             } finally {
@@ -1019,12 +1053,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Sunucu Tailscale ağındaysa ve bağlantı hiç kurulamadıysa en sık neden Tailscale'in kapalı olması. */
+    private fun tailscaleIpucu(e: Throwable): String {
+        val ag = e is java.net.UnknownHostException || e is java.net.SocketTimeoutException ||
+            e is java.net.ConnectException || e is java.net.NoRouteToHostException
+        val host = runCatching { java.net.URI(_state.value.serverUrl).host.orEmpty() }.getOrDefault("")
+        val ts = host.endsWith(".ts.net") || Regex("^100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.").containsMatchIn(host)
+        return if (ag && ts) "Telefonda Tailscale uygulaması açık ve bağlı mı? " else ""
+    }
+
     override fun onCleared() {
         llm?.close()
     }
 
     private companion object {
         const val SESSION = "oturum.bin"
+        const val TASLAK = "taslak.bin"
         const val SERVER = "sunucu.bin"
         const val AZAMI_KAYNAK = 4
         /** Anlamsal aramada tam metni indirilecek aday sayısı (sunucu aday başına ~3.5 sn bekliyor: 15 aday ≈ 1 dk). */
