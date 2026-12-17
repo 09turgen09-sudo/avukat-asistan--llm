@@ -25,6 +25,12 @@ class KaynakPlaniTest {
     }
 
     @Test fun konuEslesir() {
+        // Telefon testi 2026-12-17: bu iki soru tabloda yoktu ya da yanlış maddeye gidiyordu.
+        assertEquals("Muris muvazaası", KaynakPlani.konu("Miras bırakan babamız evini mirasçılardan mal kaçırmak için satış gibi gösterip başkasına devretti, tapu iptali ve tescil davası açabilir miyiz?")?.ad)
+        val z = KaynakPlani.konu("Trafik kazasında aracımda oluşan değer kaybını sigorta şirketinden hangi süre içinde isteyebilirim, zamanaşımı ne kadardır?")
+        assertEquals("Trafik kazasında zamanaşımı", z?.ad)
+        assertTrue("2918" to "109" in z!!.maddeler)
+        assertEquals("Trafik kazası değer kaybı", KaynakPlani.konu("Kazada aracımda değer kaybı oluştu, nasıl hesaplanır?")?.ad)
         assertEquals("Ücreti ödenmeyen işçinin feshi", KaynakPlani.konu("Müvekkilimin maaşı 3 aydır ödenmiyor. Kıdem alabilir mi?")?.ad)
         assertEquals("İki haklı ihtar", KaynakPlani.konu("Kiracı kirayı ödemedi, iki ayrı yazılı ihtar çektik")?.ad)
         assertEquals("Ayıplı araç", KaynakPlani.konu("Sıfır km aracı 10 kez arıza nedeniyle servise götürdü")?.ad)

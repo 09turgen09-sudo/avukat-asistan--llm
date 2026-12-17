@@ -75,13 +75,19 @@ object KaynakPlani {
         Konu("Boşanmada tazminat", listOf(listOf("boşan"), listOf("tazminat")), "boşanma \"manevi tazminat\" kusur", listOf("4721" to "174")),
         Konu("Nafaka", listOf(listOf("nafaka")), "\"yoksulluk nafakası\" \"ekonomik durum\"", listOf("4721" to "175")),
         Konu("Velayet", listOf(listOf("velayet")), "velayet \"çocuğun üstün yararı\"", listOf("4721" to "182")),
-        Konu("Trafik kazası değer kaybı", listOf(listOf("değer kaybı")), "\"değer kaybı\" trafik kaza", listOf("2918" to "85")),
+        // Telefon testi (2026-12-17): zamanaşımı sorusunda 85. madde geldi, zamanaşımını düzenleyen 109. madde gelmedi.
+        Konu("Trafik kazasında zamanaşımı", listOf(listOf("trafik", "değer kaybı", "araç hasar", "aracımda"), listOf("zamanaşım", "zaman aşım", "hangi süre", "ne kadar süre")),
+            "\"değer kaybı\" zamanaşımı", listOf("2918" to "109", "2918" to "97"), odak = "zamanaşımı OR \"iki yıl\" OR \"zarar görenin\""),
+        Konu("Trafik kazası değer kaybı", listOf(listOf("değer kaybı")), "\"değer kaybı\" trafik kaza", listOf("2918" to "85", "2918" to "97")),
         Konu("İtirazın iptali", listOf(listOf("itirazın iptali")), "\"itirazın iptali\" \"icra inkar tazminatı\"", listOf("2004" to "67")),
         Konu("Menfi tespit", listOf(listOf("menfi tespit")), "\"menfi tespit\" icra", listOf("2004" to "72")),
         Konu("Manevi tazminat", listOf(listOf("manevi tazminat")), "\"manevi tazminat\" \"kişilik hakkı\"", listOf("6098" to "56")),
         Konu("Ortaklıktan çıkma", listOf(listOf("limited", "ltd"), listOf("çıkma", "çıkmak", "ayrılma", "ayrılmak")), "\"limited şirket\" \"haklı sebeple çıkma\"", listOf("6102" to "638")),
         Konu("Ecrimisil", listOf(listOf("ecrimisil", "haksız işgal")), "ecrimisil \"haksız işgal\" paydaş", listOf("4721" to "995")),
-        Konu("Muris muvazaası", listOf(listOf("muvazaa")), "\"muris muvazaası\" \"tapu iptali\"", listOf("6098" to "19")),
+        Konu("Muris muvazaası", listOf(listOf("muvazaa", "danışık")), "\"muris muvazaası\" \"tapu iptali\"", listOf("6098" to "19")),
+        // Kullanıcı "muvazaa" demeden anlatabiliyor (telefon testi: "mal kaçırmak için satış gibi gösterip devretti").
+        Konu("Muris muvazaası", listOf(listOf("miras", "muris", "babam", "annem", "ölen", "vefat"), listOf("mal kaçır", "satış gibi", "satmış gibi", "göstermelik", "bağış", "gizle", "aslında")),
+            "\"muris muvazaası\" \"tapu iptali\"", listOf("6098" to "19"), odak = "\"muris muvazaası\" OR \"mal kaçırma\" OR \"1.4.1974\""),
         Konu("Kat mülkiyeti aidat", listOf(listOf("aidat", "ortak gider")), "\"ortak gider\" aidat \"kat mülkiyeti\"", listOf("634" to "20")),
         Konu("Haksız fiil tazminatı", listOf(listOf("haksız fiil")), "\"haksız fiil\" \"maddi tazminat\" kusur", listOf("6098" to "49")),
     )

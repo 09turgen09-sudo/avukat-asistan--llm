@@ -514,7 +514,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ?.let { eklenen += it }
         }
         if (eklenen.isEmpty()) throw IllegalStateException("\"$giden\" için sonuç yok")
-        _state.update { it.copy(kaynaklar = eklenen, kaynakOtomatik = true, kaynakTabloDisi = konu == null && anlamsalKararlar.isEmpty()) }
+        _state.update { it.copy(kaynaklar = eklenen, kaynakOtomatik = true, kaynakTabloDisi = konu == null) }
         return "Konu: ${konu?.ad ?: "tabloda yok (Gemma)"} | Arama: $giden | Madde: ${plan.maddeler.joinToString { "${it.first}/${it.second}" }.ifBlank { "yok" }}" +
             " | Seçilen: " + secilen.joinToString { "${it.kunye} (puan ${P.puan(it.metin, maskedQ)})" }
     }
