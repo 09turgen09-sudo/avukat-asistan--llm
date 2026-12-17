@@ -61,6 +61,10 @@ data class ChatMsg(
     val uyarilar: List<String> = emptyList(),
     /** Cevap verilirken kullanılan kaynak sayısı (0 = kaynaksız). */
     val kaynakSayisi: Int = 0,
+    /** Claude'dan yapıştırılan cevap (Gemma yazmadı). */
+    val claudeCevabi: Boolean = false,
+    /** Soru Claude'a gönderildi bilgisi (cevap değil). */
+    val claudeyaGitti: Boolean = false,
 )
 
 enum class ModelState { NONE, NOT_LOADED, LOADING, READY, ERROR }
@@ -428,6 +432,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Gemma'ya soru sorar. Soru modele gitmeden önce oturumun kasasıyla maskelenir; bağlam olarak açık belgenin
      * maskeli özeti (yoksa maskeli metnin başı) verilir. Hiçbir şey ağa çıkmaz.
      */
+    /**
+     * Soruyu Claude'a (claude.ai) gönderilecek maskeli nota çevirir ve sohbete ekler. Sızıntı kontrolünden geçmezse
+     * null döner ve kullanıcıya söyler. Kullanıcı bankacılık, ceza, idare ve ticaret sorularında araştırmayı
+     * Claude'un yapmasını istedi (2026-12-17).
+     */
+    fun claudeSorusuHazirla(text: String, useDocument: Boolean): String? {
+        if (text.isBlank()) return null
+        val s = _state.value.session
+        val maskedQ = mask(text.trim(), s.extraNames, s.vault).maskedText
+        val context = when {
+            !useDocument || !s.hasDocument -> ""
+            s.summaryMasked.isNotBlank() -> s.summaryMasked
+            else -> s.maskedText
+        }
+        val onceki = _state.value.chat.lastOrNull { it.fromUser }?.masked
+        val not = tr.avukatasistan.handoff.ClaudeSorusu.yaz(maskedQ, context, s.docName.takeIf { context.isNotBlank() }, onceki)
+        val leaks = OutboundGuard().check(not, s.vault)
+        if (leaks.isNotEmpty()) {
+            msg("Claude'a gönderilmedi: metinde kişisel veri olabilir (" + leaks.take(3).joinToString { it.reason } + "). Ek isimleri girip yeniden deneyin.")
+            return null
+        }
+        _state.update {
+            it.copy(chat = it.chat + ChatMsg(true, maskedQ) + ChatMsg(false, "Soru maskelenip Claude'a hazırlandı. Claude'un cevabını kopyalayıp buraya yapıştırın ve \"Claude'un cevabını ekle\"ye dokunun; isimler telefonda geri açılır.", claudeyaGitti = true))
+        }
+        return not
+    }
+
+    /** claude.ai'den kopyalanan (maskeli) cevabı sohbete ekler; ekranda oturum kasasıyla gerçek isimlere açılır. */
+    fun claudeCevabiEkle(text: String) {
+        if (text.isBlank()) return
+        val vault = _state.value.session.vault
+        val bilinmeyen = PlaceholderCheck.unknown(text, vault)
+        val uyari = if (bilinmeyen.isEmpty()) emptyList() else listOf("Kasada karşılığı olmayan etiket: ${bilinmeyen.joinToString()}. Claude uydurmuş olabilir.")
+        _state.update { it.copy(chat = it.chat + ChatMsg(false, text.trim(), uyari, claudeCevabi = true)) }
+    }
+
     fun chatSend(text: String, useDocument: Boolean) {
         if (text.isBlank()) return
         launchTask("Gemma yazıyor", cancellable = true) { sohbetCevabi(text, useDocument) }
@@ -558,7 +598,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // maskelenmez. Oturum kasasının kopyası kullanılır, bkz. KaynakMaskesi.
             val kaynakKasasi = KaynakMaskesi.kopya(vault)
             val kaynaklar = ChatPrompt.sirala(_state.value.kaynaklar).map { k -> k.copy(metin = mask(k.metin, s.extraNames, kaynakKasasi).maskedText) }
-            val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.map { it.fromUser to it.masked }, maskedQ, kaynaklar)
+            val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.filterNot { it.claudeyaGitti }.map { it.fromUser to it.masked }, maskedQ, kaynaklar)
             val raw0 = m.generate(prompt, if (kaynaklar.isEmpty()) 700 else 850) { partial ->
                 _state.update { it.copy(chatStreaming = kaynakKasasi.unmask(partial)) }
             }.trim()

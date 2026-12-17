@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -119,7 +121,8 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
                     Icon(Ikon.Sohbet, null, Modifier.size(36.dp), tint = Renk.Lacivert)
                     Text("Gemma'ya dosya hakkında soru sorun", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Sorunuzdaki isimler modele gitmeden etiketlenir; cevapta gerçek hâlini görürsünüz. Sohbet telefonda kalır ve uygulama kapanınca silinir.",
+                        "Sorunuzdaki isimler modele gitmeden etiketlenir; cevapta gerçek hâlini görürsünüz. Sohbet telefonda kalır ve uygulama kapanınca silinir. " +
+                            "Hukuki araştırma gerektiren sorularda \"Claude'a sor (maskeli)\"ye dokunun; Claude'un cevabını kopyalayıp buraya yapıştırın ve \"Claude'un cevabını ekle\"yi seçin.",
                         style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
                     )
                 }
@@ -127,9 +130,10 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
             items(st.chat) { m ->
                 val text = vm.unmask(m.masked)
                 if (m.fromUser) UserBubble(text)
-                else ModelBubble(text, m.uyarilar, m.kaynakSayisi) {
+                else if (m.claudeyaGitti) ModelBubble(text, kim = "Claude'a gönderildi") {}
+                else ModelBubble(text, m.uyarilar, m.kaynakSayisi, kim = if (m.claudeCevabi) "Claude'un cevabı" else null) {
                     TextButton(onClick = { copyToClipboard(context, "Cevap", text) }) { Text("Kopyala") }
-                    TextButton(onClick = {
+                    if (!m.claudeCevabi) TextButton(onClick = {
                         vm.checkedForShare(m.masked)?.let { shareText(context, "Claude'a sor", it) }
                     }) { Text("Claude'a sor (maskeli)") }
                 }
@@ -145,6 +149,13 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
         }
 
         HorizontalDivider(color = Renk.Cizgi)
+        // Hukuki araştırma Claude'da (kullanıcı kararı, 2026-12-17): soru maskelenip paylaşılır, cevap buraya yapıştırılır.
+        if (input.isNotBlank()) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = {
+                vm.claudeSorusuHazirla(input, useDoc)?.let { shareText(context, "Claude'a sor", it); input = "" }
+            }, enabled = !busy) { Text("Claude'a sor (maskeli)") }
+            OutlinedButton(onClick = { vm.claudeCevabiEkle(input); input = "" }, enabled = !busy) { Text("Claude'un cevabını ekle") }
+        }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Hazır sorular açık belgeyle ilgili: Kendi Yargı araması yapılmaz.
             items(HazirSorular) { q -> ChoiceChip(q, false) { send(q, kaynakIste = false) } }
@@ -176,14 +187,15 @@ private fun UserBubble(text: String) {
 }
 
 @Composable
-private fun ModelBubble(text: String, uyarilar: List<String> = emptyList(), kaynakSayisi: Int = 0, actions: @Composable () -> Unit) {
+private fun ModelBubble(text: String, uyarilar: List<String> = emptyList(), kaynakSayisi: Int = 0, kim: String? = null, actions: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Surface(
             shape = RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp), color = Renk.Yuzey,
             border = androidx.compose.foundation.BorderStroke(1.dp, Renk.Cizgi), modifier = Modifier.widthIn(max = 330.dp),
         ) {
             Column {
-                Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp))
+                if (kim != null) Text(kim, style = MaterialTheme.typography.labelSmall, color = Renk.Lacivert, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp))
+                Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = if (kim != null) 4.dp else 12.dp, bottom = 4.dp))
                 if (kaynakSayisi > 0) Text(
                     "$kaynakSayisi kaynağa dayanarak", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
