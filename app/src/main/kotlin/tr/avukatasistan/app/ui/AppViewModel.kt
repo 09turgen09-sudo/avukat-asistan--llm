@@ -350,7 +350,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         avukatNotu: String = "",
         /** Sunucu ayarlıysa önerilen karar_ara sorgularını Kendi Yargı'da çalıştırıp künyeleri nota ekle. */
         onTarama: Boolean = true,
-    ) = launchTask("Claude devir notu hazırlanıyor", cancellable = true) {
+    ) = launchTask("Claude devir notu hazırlanıyor", cancellable = true) { devirNotuUret(urun, muvekkil, sifat, karsiTaraf, avukatNotu, onTarama) }
+
+    /**
+     * Tek tuşla: devir notunu hazırlar, sızıntı kontrolü geçerse büyük modele gönderim onayını açar.
+     * Avukat yalnızca son onayı verir (gidecek metni görerek).
+     */
+    fun buyukTekTusla(urun: HukukiUrun, muvekkil: String?, sifat: Sifat?, karsiTaraf: List<String>, avukatNotu: String) =
+        launchTask("Devir notu hazırlanıyor (sonra büyük model)", cancellable = true) {
+            val n = devirNotuUret(urun, muvekkil, sifat, karsiTaraf, avukatNotu, true)
+            if (n.gonderilebilir) buyukUrunHazirla()
+        }
+
+    private suspend fun devirNotuUret(
+        urun: HukukiUrun, muvekkil: String?, sifat: Sifat?, karsiTaraf: List<String>, avukatNotu: String, onTarama: Boolean,
+    ): DevirNotu {
         val s = _state.value.session
         val m = ensureModel()
         val govde = Summarizer(m).summarize(s.maskedText, SummaryStyle.DEVIR) { p ->
@@ -373,6 +387,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             !not.gonderilebilir -> msg("Devir notu GÖNDERİLEMEZ: ${not.sizintilar.size} olası kişisel veri bulundu. Ek isimleri girip yeniden maskeleyin.")
             not.uyarilar.isNotEmpty() -> msg("Not hazır. Kontrol edin: ${not.uyarilar.joinToString("; ")}")
         }
+        return not
     }
 
     /**
@@ -779,8 +794,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             s.summaryMasked.isNotBlank() -> s.summaryMasked
             else -> ""
         }
-        val onceki = _state.value.chat.lastOrNull { it.fromUser }?.masked
-        val not = tr.avukatasistan.handoff.ClaudeSorusu.yaz(maskedQ, context, s.docName.takeIf { context.isNotBlank() }, onceki)
+        // Takip soruları için konuşmanın tamamı (maskeli; bilgi balonları hariç) gider.
+        val gecmis = _state.value.chat.filterNot { it.claudeyaGitti }.map { it.fromUser to it.masked }
+        val not = tr.avukatasistan.handoff.ClaudeSorusu.yaz(maskedQ, context, s.docName.takeIf { context.isNotBlank() }, gecmis = gecmis)
             .replace(tr.avukatasistan.handoff.ClaudeSorusu.BASLIK, "=== HUKUKİ SORU (maskeli) ===")
         buyukOnayIste(BuyukIstek("Soru", not, null, maskedQ, useDocument && s.hasDocument))
     }

@@ -182,6 +182,10 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                     { vm.devirNotuHazirla(t, muvekkil, sifat, karsi, not) },
                     Modifier.fillMaxWidth(), enabled = !busy,
                 )
+                if (st.buyukAnahtarVar) {
+                    SecondaryButton("Tek tuşla hazırla: not + büyük model", { vm.buyukTekTusla(t, muvekkil, sifat, karsi, not) }, Modifier.fillMaxWidth(), enabled = !busy)
+                    Text("Gemma devir notunu hazırlar, ardından gidecek maskeli metni görüp onaylarsınız; ${t.ad} büyük modelle yazılır.", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
+                }
             }
 
             val devir = st.devir

@@ -17,4 +17,12 @@ class ClaudeSorusuTest {
     @Test fun baglamsizSorudaDosyaBolumuYok() {
         assertFalse(ClaudeSorusu.yaz("İdari para cezasına itiraz süresi?").contains("DOSYA"))
     }
+
+    @Test fun takipSorusundaKonusmaSondanSigdirilir() {
+        val gecmis = listOf(true to "ESKİ " + "a".repeat(ClaudeSorusu.GECMIS_SINIRI), true to "Kefalet sınırı nedir?", false to "Sonuç: kefil yazılı limitle sorumludur.")
+        val n = ClaudeSorusu.yaz("Peki eş rızası gerekir mi?", gecmis = gecmis)
+        assertTrue(n.contains("Avukat: Kefalet sınırı nedir?") && n.contains("Cevap: Sonuç: kefil"))
+        assertFalse(n.contains("ESKİ"))
+        assertTrue(n.indexOf("ÖNCEKİ KONUŞMA") < n.indexOf("SORU:\nPeki"))
+    }
 }
