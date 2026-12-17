@@ -19,10 +19,13 @@ class ClaudeSorusuTest {
     }
 
     @Test fun takipSorusundaKonusmaSondanSigdirilir() {
-        val gecmis = listOf(true to "ESKİ " + "a".repeat(ClaudeSorusu.GECMIS_SINIRI), true to "Kefalet sınırı nedir?", false to "Sonuç: kefil yazılı limitle sorumludur.")
+        val uzun = "a".repeat(3990)
+        val gecmis = listOf(true to "İLK $uzun") + List(3) { false to "ORTA $uzun" } +
+            listOf(true to "Kefalet sınırı nedir?", false to "Sonuç: kefil yazılı limitle sorumludur.")
         val n = ClaudeSorusu.yaz("Peki eş rızası gerekir mi?", gecmis = gecmis)
         assertTrue(n.contains("Avukat: Kefalet sınırı nedir?") && n.contains("Cevap: Sonuç: kefil"))
-        assertFalse(n.contains("ESKİ"))
+        assertFalse(n.contains("İLK"))
+        assertTrue(n.contains("ORTA"))
         assertTrue(n.indexOf("ÖNCEKİ KONUŞMA") < n.indexOf("SORU:\nPeki"))
     }
 }
