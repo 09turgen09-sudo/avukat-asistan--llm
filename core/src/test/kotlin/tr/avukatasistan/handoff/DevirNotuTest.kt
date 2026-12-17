@@ -183,6 +183,26 @@ disiplin cezası, savunma hakkı, kınama, [KISI_1]
 
     @Test
     fun ilkSatirdanMahkeme() {
-        assertEquals("İstanbul Anadolu 21. İş Mahkemesi Hakimliği", KuralCikarim.baslikMahkemesi("İSTANBUL ANADOLU 21. İŞ MAHKEMESİ HAKİMLİĞİ'NE\n\nDAVACI: x"))
+        assertEquals("İstanbul Anadolu 21. İş Mahkemesi", KuralCikarim.baslikMahkemesi("İSTANBUL ANADOLU 21. İŞ MAHKEMESİ HAKİMLİĞİ'NE\n\nDAVACI: x"))
+    }
+
+    @Test
+    fun isDavasiOrnegiMahkemeVeTutarlar() {
+        val r = MaskingEngine().mask(res("02-is-davasi-kidem-ihbar.txt"))
+        val b = KuralCikarim.cikar(r.maskedText)
+        assertEquals("İstanbul Anadolu 21. İş Mahkemesi", b.mahkemeler.firstOrNull(), b.mahkemeler.toString())
+        assertEquals("İstanbul Anadolu 21. İş Mahkemesi", KuralCikarim.baslikMahkemesi("İSTANBUL ANADOLU 21. İŞ MAHKEMESİ SAYIN HAKİMLİĞİNE\n"))
+        assertTrue(b.tutarKalemleri.none { it.contains('\t') || it.contains("(şimdilik") }, b.tutarKalemleri.toString())
+        val n = DevirNotuYazici.yaz(r.maskedText, "", DevirGirdisi(Urun.entries.first()), r.vault)
+        assertTrue(n.gonderilebilir, n.sizintilar.toString())
+    }
+
+    @Test
+    fun sizintiYeriGosterilir() {
+        val r = MaskingEngine().mask("DAVACI: Kadir BOZDOĞAN")
+        val l = OutboundGuard().check("## OLAYLAR\n- Davacı Bozdoğan işten çıkarıldı.", r.vault)
+        assertTrue(l.isNotEmpty())
+        assertTrue(l.first().aciklama().contains("OLAYLAR") && l.first().aciklama().contains("işten"), l.first().aciklama())
+        assertFalse(l.first().aciklama().contains("Bozdoğan"), l.first().aciklama())
     }
 }

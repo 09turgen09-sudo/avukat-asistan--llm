@@ -385,7 +385,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(devir = not) }
         setSession(_state.value.session.copy(devirNotu = if (not.gonderilebilir) not.metin else ""), null)
         when {
-            !not.gonderilebilir -> msg("Devir notu GÖNDERİLEMEZ: ${not.sizintilar.size} olası kişisel veri bulundu. Ek isimleri girip yeniden maskeleyin.")
+            !not.gonderilebilir -> msg("Devir notu GÖNDERİLEMEZ: ${not.sizintilar.size} olası kişisel veri bulundu: ${not.sizintilar.take(2).joinToString(" | ")}. Ek isimleri girip yeniden maskeleyin.")
             not.uyarilar.isNotEmpty() -> msg("Not hazır. Kontrol edin: ${not.uyarilar.joinToString("; ")}")
         }
         return not

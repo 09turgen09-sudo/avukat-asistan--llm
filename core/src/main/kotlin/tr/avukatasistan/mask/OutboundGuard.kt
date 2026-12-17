@@ -10,7 +10,13 @@ package tr.avukatasistan.mask
  */
 class OutboundGuard(private val engine: MaskingEngine = MaskingEngine()) {
 
-    data class Leak(val reason: String, val sample: String)
+    /**
+     * [yer]: yakalanan değerin metindeki çevresi (değerin kendisi kısaltılmış) ve bulunduğu bölüm; avukat
+     * telefonda hangi satırın takıldığını görsün diye. Yalnızca ekranda gösterilir, hiçbir yere gönderilmez.
+     */
+    data class Leak(val reason: String, val sample: String, val yer: String = "") {
+        fun aciklama(): String = "$reason: $sample" + if (yer.isNotEmpty()) " ($yer)" else ""
+    }
 
     class LeakException(val leaks: List<Leak>) :
         SecurityException("Metin cihazdan çıkamaz: ${leaks.size} olası kişisel veri bulundu (${leaks.map { it.reason }.distinct().joinToString()})")
@@ -22,15 +28,15 @@ class OutboundGuard(private val engine: MaskingEngine = MaskingEngine()) {
             for ((ph, orig) in vault.entries()) {
                 val needle = squash(orig)
                 if (needle.length >= 3 && containsWord(hay, needle)) {
-                    leaks += Leak("kasadaki değer metinde", mask(orig))
+                    leaks += Leak("kasadaki değer metinde", mask(orig), yer(text, orig))
                 } else if (ph.startsWith("[KISI_") && !KnownEntityDetector.looksLikeCompany(orig)) {
                     // Ad ya da soyad tek başına da sızıntıdır ("Topraklı kira tespiti").
                     KnownEntityDetector.personTokens(orig).map(::squash).firstOrNull { it.length >= 3 && containsWord(hay, it) }
-                        ?.let { leaks += Leak("kasadaki kişi adının bir parçası metinde", mask(it)) }
+                        ?.let { leaks += Leak("kasadaki kişi adının bir parçası metinde", mask(it), yer(text, it)) }
                 }
             }
         }
-        for (d in engine.detect(text)) leaks += Leak("${d.type.aciklama} (${d.detector})", mask(d.text))
+        for (d in engine.detect(text)) leaks += Leak("${d.type.aciklama} (${d.detector})", mask(d.text), cevre(text, d.start, d.end))
         return leaks
     }
 
@@ -54,6 +60,20 @@ class OutboundGuard(private val engine: MaskingEngine = MaskingEngine()) {
             i = hay.indexOf(needle, i + 1)
         }
         return false
+    }
+
+    private fun yer(text: String, deger: String): String {
+        val i = Turkish.lower(text).indexOf(Turkish.lower(deger.trim()).substringBefore(' '))
+        return if (i < 0) "" else cevre(text, i, minOf(text.length, i + deger.trim().length))
+    }
+
+    /** "bölüm › …önceki metin [d****r] sonraki…" */
+    private fun cevre(text: String, start: Int, end: Int): String {
+        val bolum = text.substring(0, start).lines().lastOrNull { it.startsWith("## ") || Regex("^[A-ZÇĞİÖŞÜ /]{4,}:").containsMatchIn(it) }
+            ?.let { it.removePrefix("## ").substringBefore(':').trim().take(40) }
+        val once = text.substring(maxOf(0, start - 30), start).replace(Regex("\\s+"), " ")
+        val sonra = text.substring(end, minOf(text.length, end + 30)).replace(Regex("\\s+"), " ")
+        return listOfNotNull(bolum, "…$once${mask(text.substring(start, end))}$sonra…").joinToString(" › ")
     }
 
     /** Kayıtlarda/hata mesajlarında gerçek değer görünmesin diye kısaltır. */

@@ -93,7 +93,7 @@ object OnTarama {
         val govde = not.metin.substringBefore("## SIZINTI KONTROLÜ:").trimEnd()
         val i = govde.indexOf("\n## MASKELEME:")
         val yeni = (if (i >= 0) govde.substring(0, i).trimEnd() + "\n\n" + sb.toString().trimEnd() + "\n" + govde.substring(i) else govde + "\n\n" + sb.toString().trimEnd()) + "\n"
-        val sizinti = guard.check(yeni, vault).map { "${it.reason}: ${it.sample}" }
+        val sizinti = guard.check(yeni, vault).map { it.aciklama() }
         val son = yeni + if (sizinti.isEmpty()) "## SIZINTI KONTROLÜ: geçti\n" else "## SIZINTI KONTROLÜ: KALDI (${sizinti.size})\n"
         return DevirNotu(son, sizinti, not.uyarilar)
     }

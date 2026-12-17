@@ -251,7 +251,7 @@ object KlasorDevirNotu {
             sb.appendLine(); sb.appendLine("### ${b.tur.ad}"); sb.appendLine(m(b.metin))
         } ?: sb.appendLine("(Yok)")
         val metin = sb.toString().trim()
-        val sizinti = OutboundGuard().check(metin, kasa).map { "${it.reason}: ${it.sample}" }
+        val sizinti = OutboundGuard().check(metin, kasa).map { it.aciklama() }
         return Not(metin, sizinti.isEmpty(), sizinti)
     }
 }

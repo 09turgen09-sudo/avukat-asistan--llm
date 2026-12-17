@@ -90,24 +90,31 @@ object KuralCikarim {
         "Asliye\\s+Hukuk|Asliye\\s+Ticaret|Asliye\\s+Ceza|Ağır\\s+Ceza|Sulh\\s+Hukuk|Sulh\\s+Ceza(?:\\s+Hakimliği)?|İş|Aile|Tüketici|" +
             "İcra\\s+Hukuk|İcra\\s+Ceza|İcra|Kadastro|İdare|Vergi|Fikri\\s+ve\\s+Sınai\\s+Haklar\\s+(?:Hukuk|Ceza)|Çocuk|Trafik|" +
             "Bölge\\s+İdare|Bölge\\s+Adliye"
-    private val mahkemeRe = Regex(
+    /**
+     * Android'in düzenli ifade motoru (ICU) büyük/küçük harf duyarsız eşleşmede "İ" ile "i"yi eşlemez; JVM eşler.
+     * Telefonda "İŞ MAHKEMESİ" bu yüzden bulunamadı. Eşleşme, İ→I ve ı→i katlanmış metinde yapılır (uzunluk aynı kalır),
+     * sonuç özgün metinden alınır.
+     */
+    internal fun katla(s: String) = s.replace('İ', 'I').replace('ı', 'i')
+
+    private val mahkemeRe = Regex(katla(
         "(?iu)((?-i:(?:[A-ZÇĞİÖŞÜ][a-zçğıöşü]+|[A-ZÇĞİÖŞÜ]{2,})\\s+){0,2}(?:\\d{1,2}\\s*\\.\\s*)?(?:$mahkemeTurleri)\\s+(?:Mahkemesi|Hakimliği|Müdürlüğü)(?:\\s+\\d{1,2}\\s*\\.\\s*(?:İdari\\s+Dava|Vergi\\s+Dava|Hukuk|Ceza)\\s+Dairesi)?)",
-    )
-    private val yuksekRe = Regex(
+    ))
+    private val yuksekRe = Regex(katla(
         "(?iu)((?:Yargıtay|Danıştay)\\s+\\d{1,2}\\s*\\.\\s*(?:Hukuk|Ceza)?\\s*Dairesi|(?:Yargıtay|Danıştay)\\s+(?:Hukuk|Ceza|İdari\\s+Dava|Vergi\\s+Dava)\\s+(?:Genel\\s+Kurulu|Daireleri\\s+Kurulu)|Anayasa\\s+Mahkemesi|[A-ZÇĞİÖŞÜ][a-zçğıöşü]+\\s+Cumhuriyet\\s+Başsavcılığı)",
-    )
+    ))
 
     fun mahkemeler(t: String): List<String> {
         val head = t.take(3000)
         // Yüksek mahkeme adı yalnızca başlıkta aranır; metin içindekiler çoğunlukla emsal atfıdır.
-        val found = (mahkemeRe.findAll(head) + yuksekRe.findAll(t.take(400))).sortedBy { it.range.first }
-            .map { normalize(it.groupValues[1]) }
+        val found = (mahkemeRe.findAll(katla(head)) + yuksekRe.findAll(katla(t.take(400)))).sortedBy { it.range.first }
+            .map { normalize(t.substring(it.groups[1]!!.range)) }
             .filterNot { it.contains('[') }
         val liste = found.distinctBy { it.lowercase() }.take(3).toList()
         return liste.ifEmpty { listOfNotNull(baslikMahkemesi(t)) }
     }
 
-    private val baslikIpucu = Regex("(?iu)(mahkemes|hakimliğ|hâkimliğ|başsavcılığ|icra\\s+(?:hukuk\\s+)?müdürlüğ|dairesi\\s+başkanlığ)")
+    private val baslikIpucu = Regex(katla("(?iu)(mahkemes|hakimliğ|hâkimliğ|başsavcılığ|icra\\s+(?:hukuk\\s+)?müdürlüğ|dairesi\\s+başkanlığ)"))
 
     /**
      * Düzenli ifade tutmazsa (satır kırılımı, alışılmadık yazım) dilekçenin ilk satırlarındaki hitap satırı alınır:
@@ -115,8 +122,12 @@ object KuralCikarim {
      */
     internal fun baslikMahkemesi(t: String): String? {
         val satir = t.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(6)
-            .firstOrNull { it.length in 8..140 && baslikIpucu.containsMatchIn(it) } ?: return null
-        val temiz = satir.replace(Regex("(?iu)\\s*['’]?\\s*(NE|NA|YE|YA)\\s*$"), "").trimEnd(' ', ',', ':')
+            .firstOrNull { it.length in 8..140 && baslikIpucu.containsMatchIn(katla(it)) } ?: return null
+        val temiz = katla(satir).let { k ->
+            // "… MAHKEMESİ SAYIN HAKİMLİĞİNE" → "… MAHKEMESİ"; yalnız "… HAKİMLİĞİ'NE" ise ek atılır.
+            val kes = Regex("(?i)mahkemesi\\s+(sayin\\s+)?(hakiml|başkanl|baskanl)").find(k)?.let { it.range.first + "mahkemesi".length }
+            if (kes != null) satir.substring(0, kes) else satir.replace(Regex("(?iu)\\s*['’]?\\s*(NE|NA|YE|YA)\\s*$"), "")
+        }.replace(Regex("(?i)^sayın\\s+"), "").trimEnd(' ', ',', ':')
         return temiz.split(Regex("\\s+")).joinToString(" ") { w ->
             if (w.length > 1 && w == w.uppercase(TR) && w.any { it.isLetter() } && !w.startsWith("[")) trCap(w) else w
         }
@@ -244,8 +255,11 @@ object KuralCikarim {
                 .last()
                 .let { if (it.length > 70) it.takeLast(70).substringAfter(' ') else it }
                 .trim(' ', '-', '•', '*', ',', ':', '(', '\t')
-            if (once.count { it.isLetter() } < 3) null
-            else "${once.removePrefix("olup ").removePrefix("ve ")}: ${m.groupValues[1]} ${if (m.groupValues[2].startsWith("T") || m.groupValues[2] == "₺") "TL" else m.groupValues[2]}"
+            val etiket = once.replace('\t', ' ').replace(Regex(" {2,}"), " · ")
+                .let { e -> if (e.count { it == '(' } > e.count { it == ')' }) e.substringBeforeLast('(').trim() + " (talep)" else e }
+                .removePrefix("olup ").removePrefix("ve ").trim()
+            if (etiket.count { it.isLetter() } < 3) null
+            else "$etiket: ${m.groupValues[1]} ${if (m.groupValues[2].startsWith("T") || m.groupValues[2] == "₺") "TL" else m.groupValues[2]}"
         }.toList()
     }.distinct().take(15)
 
