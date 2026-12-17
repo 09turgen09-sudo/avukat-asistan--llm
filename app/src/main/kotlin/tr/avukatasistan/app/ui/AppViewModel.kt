@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -65,6 +66,19 @@ data class ChatMsg(
     val claudeCevabi: Boolean = false,
     /** Soru Claude'a gönderildi bilgisi (cevap değil). */
     val claudeyaGitti: Boolean = false,
+    /** Büyük modelin (OpenRouter) cevabıysa model adı ve kullanım özeti. */
+    val buyukModel: String? = null,
+)
+
+/** Büyük modele gönderilmeyi bekleyen istek: avukat gidecek maskeli metni görüp onaylar. */
+data class BuyukIstek(
+    val baslik: String,
+    /** Gidecek MASKELİ metnin tamamı (sızıntı kontrolünden geçti). */
+    val metin: String,
+    val beceri: String?,
+    /** Sohbetten geldiyse soru balonunda gösterilecek maskeli soru; devir notundan geldiyse null. */
+    val maskeliSoru: String?,
+    val belgeyiKullan: Boolean,
 )
 
 enum class ModelState { NONE, NOT_LOADED, LOADING, READY, ERROR }
@@ -86,6 +100,15 @@ data class UiState(
     val draft: PetitionDraft? = null,
     val serverUrl: String = "",
     val serverTokenSet: Boolean = false,
+    /** Büyük model (OpenRouter) ayarı; anahtarın kendisi state'e konmaz. */
+    val buyukModelAdi: String = "",
+    val buyukAnahtarVar: Boolean = false,
+    val doktrinUrl: String = "",
+    val doktrinTokenSet: Boolean = false,
+    /** Onay bekleyen büyük model isteği (gönderilecek metin ekranda gösterilir). */
+    val buyukOnay: BuyukIstek? = null,
+    /** Büyük modelin son ürettiği ürün (devir notundan); özet ekranında "cevap" alanına konur. MASKELİ. */
+    val buyukUrun: String? = null,
     val search: AramaSonucu? = null,
     val decisionText: String? = null,
     val selfTestReport: String? = null,
@@ -188,7 +211,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     draft = it.draft ?: taslakOku(),
                     serverUrl = server?.getOrNull(0).orEmpty(),
                     serverTokenSet = !server?.getOrNull(1).isNullOrBlank(),
-                )
+                ).let { st -> buyukAyariYansit(st) }
             }
         }
     }
@@ -598,7 +621,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // maskelenmez. Oturum kasasının kopyası kullanılır, bkz. KaynakMaskesi.
             val kaynakKasasi = KaynakMaskesi.kopya(vault)
             val kaynaklar = ChatPrompt.sirala(_state.value.kaynaklar).map { k -> k.copy(metin = mask(k.metin, s.extraNames, kaynakKasasi).maskedText) }
-            val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.filterNot { it.claudeyaGitti }.map { it.fromUser to it.masked }, maskedQ, kaynaklar)
+            val prompt = ChatPrompt.build(context, s.docName.takeIf { useDocument && s.hasDocument }, history.filterNot { it.claudeyaGitti || it.buyukModel != null }.map { it.fromUser to it.masked }, maskedQ, kaynaklar)
             val raw0 = m.generate(prompt, if (kaynaklar.isEmpty()) 700 else 850) { partial ->
                 _state.update { it.copy(chatStreaming = kaynakKasasi.unmask(partial)) }
             }.trim()
@@ -720,6 +743,106 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (url.isBlank()) throw IllegalStateException("Önce Ayarlar'dan kendi sunucunuzun adresini girin.")
         return KendiYargiClient(ServerConfig(url, parts.getOrNull(1).orEmpty())).also { client = it }
     }
+
+    // ---------- Büyük model (OpenRouter) ----------
+    // Satırlar: 0 anahtar, 1 model, 2 Doktrin adresi, 3 Doktrin erişim anahtarı. Şifreli saklanır.
+
+    private fun buyukSatirlar() = store.getString(BUYUK)?.split('\n').orEmpty()
+
+    private fun buyukAyariYansit(st: UiState): UiState {
+        val b = buyukSatirlar()
+        return st.copy(
+            buyukModelAdi = b.getOrNull(1).orEmpty(), buyukAnahtarVar = !b.getOrNull(0).isNullOrBlank(),
+            doktrinUrl = b.getOrNull(2).orEmpty(), doktrinTokenSet = !b.getOrNull(3).isNullOrBlank(),
+        )
+    }
+
+    /** null alan "değiştirme" demektir (anahtarlar ekranda gösterilmez). */
+    fun saveBuyuk(anahtar: String?, model: String, doktrinUrl: String, doktrinToken: String?) {
+        val b = buyukSatirlar()
+        val m = model.trim()
+        if (m.isNotBlank() && !Regex("[a-z0-9][a-z0-9._-]*/[A-Za-z0-9._:-]+").matches(m)) { msg("Model adı \"sağlayıcı/model\" biçiminde olmalı (ör. anthropic/claude-sonnet-4.5)."); return }
+        val dAdres = if (doktrinUrl.isBlank()) "" else SunucuAdresi.duzelt(doktrinUrl).let { d -> d.adres ?: run { msg(d.hata ?: "Doktrin adresi geçersiz"); return } }
+        val yeni = listOf(anahtar?.trim() ?: b.getOrNull(0).orEmpty(), m, dAdres, doktrinToken?.trim() ?: b.getOrNull(3).orEmpty())
+        store.putString(BUYUK, yeni.joinToString("\n"))
+        _state.update { buyukAyariYansit(it) }
+        msg("Büyük model ayarı kaydedildi.")
+    }
+
+    /** Sohbetteki soruyu büyük modele gönderilmek üzere hazırlar; avukat metni görüp onaylar. */
+    fun buyukModeleSor(text: String, useDocument: Boolean) {
+        if (text.isBlank()) return
+        val s = _state.value.session
+        val maskedQ = mask(text.trim(), s.extraNames, s.vault).maskedText
+        val context = when {
+            !useDocument || !s.hasDocument -> ""
+            s.summaryMasked.isNotBlank() -> s.summaryMasked
+            else -> ""
+        }
+        val onceki = _state.value.chat.lastOrNull { it.fromUser }?.masked
+        val not = tr.avukatasistan.handoff.ClaudeSorusu.yaz(maskedQ, context, s.docName.takeIf { context.isNotBlank() }, onceki)
+            .replace(tr.avukatasistan.handoff.ClaudeSorusu.BASLIK, "=== HUKUKİ SORU (maskeli) ===")
+        buyukOnayIste(BuyukIstek("Soru", not, null, maskedQ, useDocument && s.hasDocument))
+    }
+
+    /** Hazırlanmış devir notundan istenen ürünü (dilekçe, mütalaa…) büyük modele yazdırmak için onay ister. */
+    fun buyukUrunHazirla() {
+        val not = _state.value.session.devirNotu
+        if (not.isBlank()) { msg("Önce devir notunu hazırlayın."); return }
+        val beceri = tr.avukatasistan.buyuk.BuyukModelTalimati.beceriAdi(not)
+        buyukOnayIste(BuyukIstek("Ürün" + (beceri?.let { " ($it)" } ?: ""), not, beceri, null, _state.value.session.hasDocument))
+    }
+
+    private fun buyukOnayIste(istek: BuyukIstek) {
+        if (buyukSatirlar().getOrNull(0).isNullOrBlank() || buyukSatirlar().getOrNull(1).isNullOrBlank()) { msg("Önce Ayarlar'dan OpenRouter anahtarını ve model adını girin."); return }
+        val leaks = OutboundGuard().check(istek.metin, _state.value.session.vault)
+        if (leaks.isNotEmpty()) { msg("Gönderilmedi: metinde kişisel veri olabilir (" + leaks.take(3).joinToString { it.reason } + "). Ek isimleri girip yeniden maskeleyin."); return }
+        _state.update { it.copy(buyukOnay = istek) }
+    }
+
+    fun buyukVazgec() = _state.update { it.copy(buyukOnay = null) }
+
+    /** Onaylanan isteği gönderir: araştırma döngüsü telefonda çalışır, araç çağrıları kendi sunuculara gider. */
+    fun buyukGonder() {
+        val istek = _state.value.buyukOnay ?: return
+        _state.update { it.copy(buyukOnay = null) }
+        launchTask("Büyük model çalışıyor", cancellable = true) {
+            val ctx = kotlin.coroutines.coroutineContext
+            val b = buyukSatirlar()
+            val ayar = tr.avukatasistan.buyuk.OpenRouterAyari(b.getOrNull(0).orEmpty(), b.getOrNull(1).orEmpty())
+            val s = _state.value.session
+            val sunucular = buildList {
+                store.getString(SERVER)?.split('\n')?.takeIf { !it.getOrNull(0).isNullOrBlank() }?.let { p ->
+                    add(tr.avukatasistan.buyuk.AracSunucusu("Kendi Yargı", tr.avukatasistan.net.McpBaglanti(ServerConfig(p[0], p.getOrNull(1).orEmpty())), tr.avukatasistan.buyuk.AracKoprusu.KENDI_YARGI_ARACLARI))
+                }
+                b.getOrNull(2)?.takeIf { it.isNotBlank() }?.let { u ->
+                    add(tr.avukatasistan.buyuk.AracSunucusu("Doktrin", tr.avukatasistan.net.McpBaglanti(ServerConfig(u, b.getOrNull(3).orEmpty())), tr.avukatasistan.buyuk.AracKoprusu.DOKTRIN_ARACLARI))
+                }
+            }
+            val kopru = tr.avukatasistan.buyuk.AracKoprusu(sunucular, s.vault, if (istek.belgeyiKullan) s.maskedText else "")
+            if (istek.maskeliSoru != null) _state.update { it.copy(chat = it.chat + ChatMsg(true, istek.maskeliSoru)) }
+            val sonuc = tr.avukatasistan.buyuk.BuyukModelAjani(tr.avukatasistan.buyuk.OpenRouterIstemci(ayar), kopru).calistir(
+                tr.avukatasistan.buyuk.BuyukModelTalimati.icin(istek.beceri), istek.metin, s.vault,
+                ilerleme = { setBusy(Busy("Büyük model: $it", cancellable = true)) },
+                iptalMi = { !ctx.isActive },
+            )
+            val bilinmeyen = PlaceholderCheck.unknown(sonuc.metin, s.vault)
+            val uyarilar = sonuc.uyarilar + listOfNotNull(
+                bilinmeyen.takeIf { it.isNotEmpty() }?.let { "Kasada karşılığı olmayan etiket: ${it.joinToString()}. Model uydurmuş olabilir." },
+                "Künyeleri İçtihat ekranından ya da UYAP'tan kontrol edin.".takeIf { sonuc.adimlar.none { a -> a.startsWith("karar_getir") || a.startsWith("karar_dogrula") } && Regex("\\d{4}/\\d+").containsMatchIn(sonuc.metin) },
+            )
+            val ozet = "${ayar.model} · ${sonuc.adimlar.size} araç çağrısı · ${sonuc.girdiToken + sonuc.ciktiToken} token" +
+                (sonuc.maliyet?.let { " · ≈ $" + String.format(java.util.Locale.US, "%.3f", it) } ?: "")
+            if (istek.maskeliSoru != null) {
+                _state.update { it.copy(chat = it.chat + ChatMsg(false, sonuc.metin, uyarilar, sonuc.adimlar.size, buyukModel = ozet)) }
+            } else {
+                _state.update { it.copy(buyukUrun = sonuc.metin) }
+                msg("Büyük model ürünü hazırladı ($ozet). Aşağıdaki cevap alanına kondu." + (if (uyarilar.isNotEmpty()) " Uyarı: " + uyarilar.joinToString(" ") else ""))
+            }
+        }
+    }
+
+    fun buyukUrunAlindi() = _state.update { it.copy(buyukUrun = null) }
 
     /** Sorgu gönderilmeden önceki denetim sonucu (null = temiz). */
     fun checkQuery(q: String): String? = OutboundGuard().check(q, _state.value.session.vault)
@@ -1085,12 +1208,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Sunucu adresi ve anahtarı müvekkil verisi değil; her silmede elle yeniden yazılmasın diye korunur.
         // Anahtar (Keystore) da silindiği için yeni anahtarla yeniden şifrelenir.
         val sunucu = store.getString(SERVER)
+        val buyuk = store.getString(BUYUK)
         taslakJob?.cancel()
         store.wipeAll()
         if (!sunucu.isNullOrBlank()) store.putString(SERVER, sunucu)
+        if (!buyuk.isNullOrBlank()) store.putString(BUYUK, buyuk)
         client = null
         _state.update {
-            UiState(modelPath = it.modelPath, modelInfo = it.modelInfo, modelState = it.modelState, serverUrl = it.serverUrl, serverTokenSet = it.serverTokenSet)
+            buyukAyariYansit(UiState(modelPath = it.modelPath, modelInfo = it.modelInfo, modelState = it.modelState, serverUrl = it.serverUrl, serverTokenSet = it.serverTokenSet))
         }
         msg("Tüm oturum verileri ve kasa silindi. Sunucu ayarı ve model dosyası duruyor.")
     }
@@ -1134,6 +1259,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val SESSION = "oturum.bin"
         const val TASLAK = "taslak.bin"
         const val SERVER = "sunucu.bin"
+        const val BUYUK = "buyuk-model.bin"
         const val AZAMI_KAYNAK = 4
         /** Anlamsal aramada tam metni indirilecek aday sayısı (sunucu aday başına ~3.5 sn bekliyor: 15 aday ≈ 1 dk). */
         const val ADAY_SAYISI = 15

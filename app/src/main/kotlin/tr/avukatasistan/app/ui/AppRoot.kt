@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
@@ -127,6 +128,26 @@ fun AppRoot(vm: AppViewModel) {
                         Screen.KLASOR -> KlasorScreen(st, vm)
                         Screen.YAZIM -> YazimScreen(st, vm)
                     }
+                }
+                // Büyük modele gidecek maskeli metin avukata gösterilir; onaysız hiçbir şey gitmez.
+                st.buyukOnay?.let { istek ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = vm::buyukVazgec,
+                        title = { Text("Büyük modele gönderilsin mi? (${istek.baslik})") },
+                        text = {
+                            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Model: ${st.buyukModelAdi}. Yalnızca aşağıdaki maskeli metin OpenRouter'a gider (yalnız veri saklamayan sağlayıcılar). " +
+                                        "Model arama için Kendi Yargı" + (if (st.doktrinUrl.isNotBlank()) " ve Doktrin" else "") +
+                                        " sunucularınızı telefon üzerinden kullanır" + (if (istek.belgeyiKullan) "; dosyanın maskeli metninde de arayabilir" else "") + ". Ücretlidir.",
+                                    style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
+                                )
+                                Text(istek.metin, style = MaterialTheme.typography.bodySmall)
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = vm::buyukGonder) { Text("Gönder") } },
+                        dismissButton = { TextButton(onClick = vm::buyukVazgec) { Text("Vazgeç") } },
+                    )
                 }
             }
         }

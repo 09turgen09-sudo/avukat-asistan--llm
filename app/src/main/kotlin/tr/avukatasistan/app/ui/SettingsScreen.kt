@@ -89,6 +89,36 @@ fun SettingsScreen(st: UiState, vm: AppViewModel) {
                 st.baglantiRaporu?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
 
+            var orAnahtar by rememberSaveable { mutableStateOf("") }
+            var orModel by rememberSaveable(st.buyukModelAdi) { mutableStateOf(st.buyukModelAdi) }
+            var dkUrl by rememberSaveable(st.doktrinUrl) { mutableStateOf(st.doktrinUrl) }
+            var dkToken by rememberSaveable { mutableStateOf("") }
+            AppCard {
+                SectionLabel("Büyük model (OpenRouter, isteğe bağlı)")
+                Text(
+                    "Yalnızca maskeli not ya da soru gönderilir, her gönderimden önce metni görüp onaylarsınız. Yalnız veri saklamayan (ZDR) sağlayıcılar kullanılır. " +
+                        "Model, Kendi Yargı ve Doktrin aramalarını telefon üzerinden yapar. Kullandıkça OpenRouter hesabınızdan ücret alınır.",
+                    style = MaterialTheme.typography.bodySmall, color = Renk.Soluk,
+                )
+                OutlinedTextField(
+                    value = orAnahtar, onValueChange = { orAnahtar = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    label = { Text(if (st.buyukAnahtarVar) "OpenRouter anahtarı (kayıtlı; değiştirmek için yazın)" else "OpenRouter anahtarı") },
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                OutlinedTextField(value = orModel, onValueChange = { orModel = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    label = { Text("Model (ör. anthropic/claude-sonnet-4.5)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
+                OutlinedTextField(value = dkUrl, onValueChange = { dkUrl = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    label = { Text("Doktrin sunucusu adresi (varsa, https)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
+                OutlinedTextField(
+                    value = dkToken, onValueChange = { dkToken = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    label = { Text(if (st.doktrinTokenSet) "Doktrin erişim anahtarı (kayıtlı; değiştirmek için yazın)" else "Doktrin erişim anahtarı (varsa)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                PrimaryButton("Kaydet", { vm.saveBuyuk(orAnahtar.ifBlank { null }, orModel, dkUrl, dkToken.ifBlank { null }); orAnahtar = ""; dkToken = "" }, enabled = !busy)
+            }
+
             AppCard {
                 SectionLabel("Öz test")
                 Text("Uygulamanın içindeki uydurma örnek dilekçeyle aç → maskele → özetle → dilekçe akışını dener ve süreleri ölçer (birkaç dakika).", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)

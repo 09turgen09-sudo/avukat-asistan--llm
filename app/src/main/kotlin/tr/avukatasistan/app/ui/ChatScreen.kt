@@ -1,6 +1,8 @@
 package tr.avukatasistan.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,9 +133,9 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
                 val text = vm.unmask(m.masked)
                 if (m.fromUser) UserBubble(text)
                 else if (m.claudeyaGitti) ModelBubble(text, kim = "Claude'a gönderildi") {}
-                else ModelBubble(text, m.uyarilar, m.kaynakSayisi, kim = if (m.claudeCevabi) "Claude'un cevabı" else null) {
+                else ModelBubble(text, m.uyarilar, if (m.buyukModel != null) 0 else m.kaynakSayisi, kim = m.buyukModel?.let { "Büyük model · $it" } ?: if (m.claudeCevabi) "Claude'un cevabı" else null) {
                     TextButton(onClick = { copyToClipboard(context, "Cevap", text) }) { Text("Kopyala") }
-                    if (!m.claudeCevabi) TextButton(onClick = {
+                    if (!m.claudeCevabi && m.buyukModel == null) TextButton(onClick = {
                         vm.checkedForShare(m.masked)?.let { shareText(context, "Claude'a sor", it) }
                     }) { Text("Claude'a sor (maskeli)") }
                 }
@@ -150,11 +152,12 @@ fun ChatScreen(st: UiState, vm: AppViewModel) {
 
         HorizontalDivider(color = Renk.Cizgi)
         // Hukuki araştırma Claude'da (kullanıcı kararı, 2026-12-17): soru maskelenip paylaşılır, cevap buraya yapıştırılır.
-        if (input.isNotBlank()) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (input.isNotBlank()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (st.buyukAnahtarVar) FilledTonalButton(onClick = { vm.buyukModeleSor(input, useDoc); input = "" }, enabled = !busy) { Text("Büyük modele sor") }
             FilledTonalButton(onClick = {
                 vm.claudeSorusuHazirla(input, useDoc)?.let { shareText(context, "Claude'a sor", it); input = "" }
-            }, enabled = !busy) { Text("Claude'a sor (maskeli)") }
-            OutlinedButton(onClick = { vm.claudeCevabiEkle(input); input = "" }, enabled = !busy) { Text("Claude'un cevabını ekle") }
+            }, enabled = !busy) { Text("Claude'a sor") }
+            OutlinedButton(onClick = { vm.claudeCevabiEkle(input); input = "" }, enabled = !busy) { Text("Cevabı ekle") }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Hazır sorular açık belgeyle ilgili: Kendi Yargı araması yapılmaz.

@@ -206,6 +206,7 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                             vm.checkedForShare(notMetni)?.let { shareText(context, "Claude'a gönder", it) }
                         }, Modifier.weight(1f), enabled = gonderilebilir, icon = Ikon.Paylas)
                     }
+                    if (st.buyukAnahtarVar) SecondaryButton("Büyük modelle hazırla (${st.buyukModelAdi.substringAfter('/')})", vm::buyukUrunHazirla, enabled = gonderilebilir && st.busy == null)
                     Text("Paylaşım menüsünden Claude uygulamasını seçin. Gerçek isimler telefonda kalır.", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
                 }
             }
@@ -213,6 +214,8 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
             // ── Claude'un cevabı ──
             var cevap by rememberSaveable(s.docName) { mutableStateOf("") }
             var acik by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+            // Büyük modelin ürettiği ürün buraya konur ve hemen gerçek isimlerle açılır.
+            LaunchedEffect(st.buyukUrun) { st.buyukUrun?.let { cevap = it; acik = vm.claudeCevabiniAc(it); vm.buyukUrunAlindi() } }
             AppCard {
                 SectionLabel("Claude'un cevabı")
                 Text("Claude'un yazdığı metni buraya yapıştırın; etiketler telefonda gerçek isimlerle değiştirilir.", style = MaterialTheme.typography.bodySmall, color = Renk.Soluk)
