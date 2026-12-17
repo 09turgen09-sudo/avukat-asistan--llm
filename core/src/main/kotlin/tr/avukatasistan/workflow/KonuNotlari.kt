@@ -136,6 +136,7 @@ object KonuNotlari {
             "Dava hakkı, davacının tasarrufu, iptal sebebini ve kendisinin hak sahibi olduğunu öğrenmesinden itibaren 1 yıl ve her halde vasiyetnamenin açılmasından itibaren 10 yıl geçmekle düşer; " +
             "iyiniyetli olmayan davalılara karşı bu süre 20 yıldır (TMK md. 559).",
         "İzinsiz alt kira" to
+            "Kısa cevap: Evet, kiraya veren tahliye isteyebilir; ancak önce yazılı ihtar gerekir. " +
             "Konut ve çatılı işyeri kiralarında kiracı, kiraya verenin yazılı rızası olmadıkça kiralananı başkasına kiralayamaz ve kullanım hakkını devredemez (6098 sayılı TBK md. 322/2). " +
             "İzinsiz alt kira kiracının özenle kullanma ve sözleşmeye uygun kullanma borcuna aykırılıktır: kiraya veren en az 30 gün süre vererek aykırılığın giderilmesini, aksi halde sözleşmeyi feshedeceğini yazılı olarak ihtar eder; " +
             "süre içinde giderilmezse sözleşmeyi feshedip tahliye davası açabilir (TBK md. 316). Kira uyuşmazlıklarında dava öncesi arabuluculuk dava şartıdır (6325 sayılı Kanun md. 18/B).",
@@ -172,6 +173,72 @@ object KonuNotlari {
             "İlgililer dava açmadan önce, dava süresi içinde idareden işlemin kaldırılmasını, geri alınmasını veya değiştirilmesini isteyebilir; bu başvuru dava süresini durdurur (İYUK md. 11). " +
             "İdari eylemden doğan zarar için tam yargı davasından önce eylemi öğrenmeden itibaren 1 yıl ve her halde eylemden itibaren 5 yıl içinde idareye başvurmak gerekir; " +
             "istek reddedilir ya da 30 gün içinde cevap verilmezse dava süresi içinde dava açılır (İYUK md. 13).",
+        "Kiralananı yeni edinen" to
+            "Kiralananı sonradan edinen kişi (yeni malik), kendisi, eşi, altsoyu, üstsoyu veya bakmakla yükümlü olduğu kişiler için konut ya da işyeri gereksinimi varsa iki yoldan biriyle tahliye isteyebilir (6098 sayılı TBK md. 351): " +
+            "(1) edinme tarihinden başlayarak 1 ay içinde durumu kiracıya yazılı bildirir ve edinmeden itibaren 6 ay sonra dava açar; " +
+            "(2) ya da sözleşme süresinin bitiminden başlayarak 1 ay içinde dava açar. Bildirim yapılmaz ya da süre kaçırılırsa bu sebeple tahliye istenemez. " +
+            "Gereksinim gerçek, samimi ve zorunlu olmalıdır. Kira uyuşmazlıklarında dava öncesi arabuluculuk dava şartıdır (6325 sayılı Kanun md. 18/B).",
+        "Kira depozitosu" to
+            "Konut ve çatılı işyeri kiralarında güvence (depozito) üç aylık kira bedelini aşamaz (6098 sayılı TBK md. 342). " +
+            "Para olarak verilen güvence kiraya verenin onayı olmadan çekilemeyecek şekilde vadeli tasarruf hesabına yatırılır; banka güvenceyi iki tarafın rızası, kesinleşen icra takibi ya da kesinleşmiş mahkeme kararıyla geri verir. " +
+            "Kiraya veren, sözleşmenin sona ermesinden sonraki 3 ay içinde kiracıya karşı dava açtığını ya da takibe giriştiğini bankaya yazılı bildirmezse banka, kiracının istemi üzerine güvenceyi geri verir. " +
+            "Kiraya veren, kiralananın olağan kullanım dışı hasarlarını ve ödenmemiş kirayı ispat ederek güvenceden mahsup isteyebilir.",
+        "Zina nedeniyle boşanma" to
+            "Eşlerden biri zina ederse diğer eş boşanma davası açabilir (4721 sayılı TMK md. 161). Dava hakkı, boşanma sebebini öğrenmeden başlayarak 6 ay ve her halde zina eyleminin üzerinden 5 yıl geçmekle düşer; affeden eşin dava hakkı yoktur. " +
+            "Zina somut delillerle ispatlanmalıdır; ispatlanamayan ya da süresi geçen sadakatsizlik olguları güven sarsıcı davranış olarak genel boşanma sebebine (TMK md. 166/1) dayanak yapılabilir. " +
+            "Kusursuz ya da daha az kusurlu eş maddi ve manevi tazminat isteyebilir (TMK md. 174); zina nedeniyle boşanmada hakim kusurlu eşin katılma alacağındaki payını azaltabilir veya kaldırabilir (TMK md. 236/2).",
+        "Edinilmiş mallara katılma" to
+            "1.1.2002'den sonra yasal mal rejimi edinilmiş mallara katılmadır; bu tarihten önceki edinimlerde mal ayrılığı uygulanır ve katkı payı alacağı istenebilir. " +
+            "Boşanmada mal rejimi boşanma davasının açıldığı tarihte sona erer (4721 sayılı TMK md. 225). Her eş, diğer eşin edinilmiş mallarının artık değerinin yarısı üzerinde hak sahibidir; alacaklar takas edilir (TMK md. 236/1). " +
+            "Kişisel mallar (eşin kişisel kullanımına yarayan eşya, evlilikten önceki mallar, miras ve bağışla gelenler) paylaşılmaz. " +
+            "Yargıtay uygulamasında mal rejiminin tasfiyesi davası boşanma davasıyla birlikte ya da ayrı açılabilir, boşanma kararının kesinleşmesi bekletici sorundur ve zamanaşımı kesinleşmeden itibaren 10 yıldır.",
+        "Ziynet eşyası" to
+            "Yargıtay uygulamasında düğünde takılan ziynet eşyası, kim tarafından takılmış olursa olsun, aksine bir anlaşma ya da yerel adet ispatlanmadıkça kadının kişisel malı sayılır. " +
+            "Ziynetlerin kadının üzerinde ya da yanında bulunduğu kabul edildiğinden, kocanın ziynetleri aldığını, bozdurduğunu ya da kadının evden ayrılırken götürmesine engel olunduğunu ispat yükü kadındadır; tanıkla ispat mümkündür. " +
+            "Ziynetler aynen iade, olmazsa değeri olarak istenir; dava boşanmayla birlikte ya da ayrı açılabilir.",
+        "Destekten yoksun kalma" to
+            "Ölüm halinde ölenin desteğinden yoksun kalan kişiler (eş, çocuklar, fiilen destek alan anne, baba ve diğerleri) bu yüzden uğradıkları kaybı destekten yoksun kalma tazminatı olarak isteyebilir; " +
+            "cenaze giderleri de istenebilir (6098 sayılı TBK md. 53). Ölenin yakınları ayrıca manevi tazminat isteyebilir (TBK md. 56/2). " +
+            "Trafik kazasında dava veya tahkimden önce sigorta kuruluşuna yazılı başvurmak zorunludur; 15 gün içinde cevap verilmez ya da talep karşılanmazsa dava açılabilir (2918 sayılı KTK md. 97). " +
+            "Zamanaşımı öğrenmeden itibaren 2 yıl, her halde kazadan itibaren 10 yıldır; fiil suç oluşturuyor ve ceza zamanaşımı daha uzunsa o uygulanır (KTK md. 109, TBK md. 72). Tazminat aktüer bilirkişi hesabıyla belirlenir.",
+        "Limited şirketin kamu borcu" to
+            "Limited şirketten tamamen veya kısmen tahsil edilemeyen ya da tahsil edilemeyeceği anlaşılan amme alacağından ortaklar sermaye payları oranında doğrudan sorumludur; payı devreden ve devralan devir öncesi borçtan müteselsilen sorumludur (6183 sayılı Kanun md. 35). " +
+            "Kanuni temsilciler (limited şirkette müdürler) de şirketten tahsil edilemeyen amme alacağından şahsi mal varlıklarıyla sorumludur; şirketin tasfiyesi, tasfiyeden önceki döneme ait sorumluluğu kaldırmaz ve ödeyen temsilci şirkete rücu edebilir (6183 md. mükerrer 35). " +
+            "Danıştay uygulamasında temsilciye gidilebilmesi için önce şirket adına usulüne uygun takip yapılıp alacağın şirketten tahsil edilemediğinin ortaya konulması gerekir. " +
+            "Ödeme emrine tebliğden itibaren 15 gün içinde itiraz edilebilir (6183 md. 58); uygulamada bu itiraz vergi mahkemesinde dava açılarak yapılır.",
+        "Limited şirket müdürünün sorumluluğu" to
+            "Limited şirket müdürleri, kanundan ve esas sözleşmeden doğan yükümlülüklerini kusurlarıyla ihlal ederlerse hem şirkete hem ortaklara hem de şirket alacaklılarına karşı verdikleri zarardan sorumludur (6102 sayılı TTK md. 553, limited şirkete TTK md. 644 ile uygulanır). " +
+            "Sorumluluk kusura dayanır; kimse kontrolü dışında kalan aykırılıklardan sorumlu tutulamaz (md. 553/3). " +
+            "Şirketin kamu borçlarından (vergi, prim) müdürün sorumluluğu ise ayrıca 6183 sayılı Kanun md. mükerrer 35 ve ilgili özel kanunlara göre belirlenir.",
+        "Komşu ağacının dalları" to
+            "Kısa cevap: Komşu önce dalların ve köklerin kaldırılmasını ister; uygun süre içinde kaldırılmazsa taşan dal ve kökleri kendisi kesip mülkiyetine geçirebilir (4721 sayılı TMK md. 740). " +
+            "Ekili ya da üzerine yapı yapılmış arazisine dalların taşmasına katlanan komşu bu dallardaki meyveleri toplayabilir. Komşu ormanlar hakkında bu hükümler uygulanmaz. " +
+            "Taşan dal ve kökler zarar veriyorsa malikten eski hale getirme ve zararın giderilmesi dava yoluyla istenebilir (TMK md. 730, 737).",
+        "Komşuluk hukuku" to
+            "Herkes taşınmaz mülkiyetinden doğan yetkileri kullanırken komşularını olumsuz etkileyecek taşkınlıktan kaçınmakla yükümlüdür; yerel adete göre hoş görülebilecek dereceyi aşan duman, koku, toz, gürültü veya sarsıntıyla rahatsızlık vermek yasaktır (4721 sayılı TMK md. 737). " +
+            "Bu yasağa aykırı kullanım sonucu zarar gören ya da zarar tehlikesiyle karşılaşan kişi durumun eski hale getirilmesini, tehlikenin ve zararın giderilmesini dava edebilir (TMK md. 730). " +
+            "Kat mülkiyetine tabi binalarda kat malikleri birbirini rahatsız etmemekle de yükümlüdür (634 sayılı KMK md. 18).",
+        "Kötü niyet tazminatı" to
+            "İş güvencesi (işe iade) kapsamı dışında kalan işçinin iş sözleşmesi fesih hakkı kötüye kullanılarak sona erdirilirse işçiye bildirim süresinin üç katı tutarında kötüniyet tazminatı ödenir; " +
+            "bildirim şartına da uyulmamışsa ayrıca ihbar tazminatı ödenir (4857 sayılı Kanun md. 17). İşe iade davası açabilecek durumdaki işçi kötüniyet tazminatı isteyemez. " +
+            "Feshin kötüniyetle yapıldığını ispat yükü işçidedir. Zamanaşımı 5 yıldır (4857 ek md. 3); dava öncesi arabuluculuk dava şartıdır (7036 sayılı Kanun md. 3).",
+        "Hizmet tespiti" to
+            "Sigortalı olarak bildirilmeyen ya da eksik bildirilen işçi, çalıştığını hizmetlerin geçtiği yılın sonundan başlayarak 5 yıl içinde iş mahkemesinde açacağı hizmet tespiti davasıyla ispat edebilir (5510 sayılı Kanun md. 86). " +
+            "Yargıtay uygulamasında bu süre hak düşürücüdür; ancak çalışma Kuruma bildirilmiş ya da Kurumca tespit edilmişse süre işlemez. Dava işveren ve Sosyal Güvenlik Kurumu'na karşı açılır; " +
+            "çalışma bordro, işyeri kayıtları ve aynı dönemde çalışan bordro tanıklarıyla araştırılır. Kamu düzenine ilişkin olduğundan hakim delilleri kendiliğinden toplar.",
+        "Şikayet süresi" to
+            "Soruşturulması ve kovuşturulması şikayete bağlı suçlarda yetkili kişi 6 ay içinde şikayette bulunmazsa soruşturma ve kovuşturma yapılamaz (5237 sayılı TCK md. 73). " +
+            "Süre, şikayet hakkı olan kişinin fiili ve failin kim olduğunu öğrendiği günden başlar ve dava zamanaşımı süresini geçemez. " +
+            "Şikayete bağlı hakaret suçunda şikayet süresi, fiilin gerçekleştiği tarihten itibaren her halde 2 yılı geçemez. Şikayetten vazgeçme kamu davasını düşürür. Şikayete bağlı olmayan suçlarda süre yoktur, suç dava zamanaşımı içinde bildirilebilir.",
+        "Tutuklamaya itiraz" to
+            "Tutuklama kararına itiraz, kararın öğrenilmesinden itibaren iki hafta içinde kararı veren mercie dilekçeyle ya da zabıt katibine beyanla yapılır (5271 sayılı CMK md. 268/1). " +
+            "Kararı veren itirazı yerinde görmezse en geç 3 gün içinde inceleme merciine gönderir; sulh ceza hakimliğinin tutuklama ve adli kontrol kararlarına itirazı yargı çevresindeki asliye ceza hakimi inceler (md. 268/3-b). " +
+            "Ayrıca şüpheli veya sanık soruşturma ve kovuşturmanın her aşamasında salıverilmesini isteyebilir; bu talep üzerine verilen kararlara da itiraz edilebilir (CMK md. 104). Adli kontrol gibi daha hafif tedbirlerin yeterli olacağı ileri sürülmelidir.",
+        "Karşılıksız çek" to
+            "Kanuni ibraz süresi içinde ibraz edilen çekle ilgili karşılıksızdır işlemine sebep olan kişi hakkında hamilin şikayeti üzerine her bir çek için 1.500 güne kadar adli para cezası verilir; " +
+            "ceza, çekin karşılıksız kalan miktarından az olamaz. Mahkeme ayrıca çek düzenleme ve çek hesabı açma yasağına hükmeder. Dava icra mahkemesinde görülür (5941 sayılı Çek Kanunu md. 5). " +
+            "Bu suçta önödeme, uzlaşma ve HAGB uygulanmaz; ödenmeyen adli para cezası doğrudan hapse çevrilir. Tüzel kişi adına düzenlenen çekte sorumlu, mali işlerle görevli yönetim organı üyesidir. " +
+            "Çek hamili ayrıca kambiyo senetlerine özgü haciz yoluyla takip yapabilir.",
     )
 
     fun not(konuAdi: String): String? = NOTLAR[konuAdi]

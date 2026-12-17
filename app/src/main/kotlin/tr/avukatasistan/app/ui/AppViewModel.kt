@@ -518,13 +518,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (konu != null) tr.avukatasistan.workflow.KonuNotlari.not(konu.ad)?.let { eklenen.add(0, IctihatKaynagi("Uygulama notu: ${konu.ad}", it, IctihatKaynagi.Tur.NOT)) }
         plan.maddeler.forEach { (kn, mn) ->
             runCatching { c.kanunMaddesi(kn, mn) }.getOrNull()
-                ?.takeIf { konu != null || P.maddeIlgili(it, plan.arama) }
+                ?.takeIf { konu != null || (P.maddeIlgili(it, plan.arama) && P.puan(it.metin, maskedQ) > 0) }
                 ?.let { eklenen += it }
+        }
+        // Tablo dışı soru: kararların dayandığı maddeler getirilir, soruyla örtüşenlerden en çok 2'si eklenir.
+        var atif = ""
+        if (konu == null && secilen.isNotEmpty()) {
+            setBusy(Busy("Kararların dayandığı maddeler getiriliyor", cancellable = true))
+            val adaylar = P.atifAdaylari(secilen.map { it.metin }, plan.maddeler)
+            val maddeler = adaylar.mapNotNull { (kn, mn) -> runCatching { c.kanunMaddesi(kn, mn) }.getOrNull() }
+                .map { it to P.puan(it.metin, maskedQ) }.filter { it.second > 0 }
+                .sortedByDescending { it.second }.take(2).map { it.first }
+            eklenen += maddeler
+            atif = " | Atıf maddeleri: " + adaylar.joinToString { "${it.first}/${it.second}" }.ifBlank { "yok" } + " → " + maddeler.size + " eklendi"
         }
         if (eklenen.isEmpty()) throw IllegalStateException("\"$giden\" için sonuç yok")
         _state.update { it.copy(kaynaklar = eklenen, kaynakOtomatik = true, kaynakTabloDisi = konu == null) }
         return "Konu: ${konu?.ad ?: "tabloda yok (Gemma)"} | Arama: $giden | Madde: ${plan.maddeler.joinToString { "${it.first}/${it.second}" }.ifBlank { "yok" }}" +
-            " | Seçilen: " + secilen.joinToString { "${it.kunye} (puan ${P.puan(it.metin, maskedQ)})" }
+            " | Seçilen: " + secilen.joinToString { "${it.kunye} (puan ${P.puan(it.metin, maskedQ)})" } + atif
     }
 
     /** Soruyu maskeler, kaynaklar ve belgeyle istemi kurar, cevabı üretip denetler ve sohbete ekler. */

@@ -53,7 +53,8 @@ object ChatPrompt {
             sb.append("Süre, oran ve tutar gibi sayıları kanun metninden al; karar metni farklı bir sayı söylüyorsa kanundakini yaz ve farkı belirt. Kaynaklar bir soruyu cevaplamıyorsa \"kaynaklarda yok\" de.\n")
             if (kaynaklar.any { it.tur == IctihatKaynagi.Tur.NOT }) {
                 sb.append("UYGULAMA NOTU doğrulanmış temel kuralları, süreleri ve şartları özetler: cevabını önce ona dayandır, kararları ve kanun metnini onu desteklemek için kullan. ")
-                sb.append("Nottaki ilgili süre, şart, dava şartı (arabuluculuk, idareye ya da sigortaya başvuru) ve içtihadı birleştirme kararını cevapta mutlaka söyle.\n")
+                sb.append("Nottaki ilgili süre, şart, dava şartı (arabuluculuk, idareye ya da sigortaya başvuru) ve içtihadı birleştirme kararını cevapta mutlaka söyle. ")
+                sb.append("Notta \"Kısa cevap\" varsa Sonuç onunla aynı yönde olmalı; bir karar farklı bir olayda farklı sonuca varmışsa nota uy.\n")
             }
             sb.append("Bir kararın konusu sorudan farklıysa (başka bir kanun, başka bir uyuşmazlık) o kararı kullanma.\n\n")
             sb.append("KAYNAKLAR:\n")

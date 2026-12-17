@@ -25,6 +25,33 @@ class KonuNotlariTest {
         assertEquals("İdari dava süresi", KaynakPlani.konu("Disiplin cezasına karşı iptal davası açma süresi kaç gün?")?.ad)
     }
 
+    @Test fun tabloDisiTestSorulariArtikEslesir() {
+        // 2026-12-17 telefon testinde tablo dışı kalan ve zayıf cevaplanan sorular.
+        assertEquals("Komşu ağacının dalları", KaynakPlani.konu("Komşunun ağacının dalları bahçeme sarkıyor, kesebilir miyim?")?.ad)
+        assertEquals("Limited şirket müdürünün sorumluluğu", KaynakPlani.konu("Limited şirket müdürü şirkete verdiği zarardan şahsen sorumlu mu?")?.ad)
+        assertEquals("Limited şirketin kamu borcu", KaynakPlani.konu("Limited şirketin vergi borcu için müdüre ödeme emri gönderildi, ne yapabiliriz?")?.ad)
+        assertEquals("İzinsiz alt kira", KaynakPlani.konu("Kiracım evimi izinsiz başkasına kiraya vermiş, tahliye isteyebilir miyim?")?.ad)
+        assertEquals("Kiralananı yeni edinen", KaynakPlani.konu("Evi yeni aldım, oğlumun ihtiyacı için kiracıyı nasıl çıkarırım?")?.ad)
+        assertEquals("Zina nedeniyle boşanma", KaynakPlani.konu("Eşim beni aldattı, boşanma davası için süre var mı?")?.ad)
+        assertEquals("Şikayet süresi", KaynakPlani.konu("Hakaret suçunda şikayet süresi ne kadar?")?.ad)
+        assertEquals("Tutuklamaya itiraz", KaynakPlani.konu("Müvekkil tutuklandı, itiraz süresi kaç gün?")?.ad)
+        assertEquals("Karşılıksız çek", KaynakPlani.konu("Karşılıksız çek için ne ceza verilir?")?.ad)
+        assertEquals("Hizmet tespiti", KaynakPlani.konu("İşveren sigortamı yatırmadı, ne yapabilirim?")?.ad)
+        assertEquals("Destekten yoksun kalma", KaynakPlani.konu("Eşi trafik kazasında öldü, hangi tazminatları isteyebilir?")?.ad)
+        assertTrue(KonuNotlari.not("İzinsiz alt kira")!!.startsWith("Kısa cevap: Evet"))
+    }
+
+    @Test fun kararlardakiAtiflardanMaddeAdayi() {
+        val metinler = listOf(
+            "Dava TMK'nın 740. maddesine dayanır. Mahkemece 4721 sayılı Türk Medeni Kanunu'nun 740. maddesi gözetilmeli, HMK 266 uyarınca bilirkişi alınmalıdır.",
+            "Komşu hakkı TMK m. 737 ve TMK 740 kapsamında değerlendirilir.",
+        )
+        val a = KaynakPlani.atifAdaylari(metinler, listOf("6100" to "266"))
+        assertEquals("4721" to "740", a.first())
+        assertTrue(("4721" to "737") in a)
+        assertTrue(("6100" to "266") !in a)
+    }
+
     @Test fun notOnceKanunSonaVeButceKorunur() {
         val not = IctihatKaynagi("Uygulama notu: X", "N".repeat(1300), IctihatKaynagi.Tur.NOT)
         val karar = IctihatKaynagi("Yargıtay 1. HD, E. 2026/1", "K".repeat(1800), IctihatKaynagi.Tur.KARAR)
