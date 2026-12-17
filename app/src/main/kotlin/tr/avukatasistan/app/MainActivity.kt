@@ -21,9 +21,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Uzun işlerde (özet, dilekçe, belge okuma) ekran açık kalır: ekran kararınca Android uygulamayı
             // yavaşlatıyor (A33 testinde 7 dk'lık özet 11,5 dk'ya çıktı). İş bitince ekran normal kapanır.
-            val busy = vm.state.collectAsStateWithLifecycle().value.busy != null
+            val st = vm.state.collectAsStateWithLifecycle().value
+            val busy = st.busy != null
             val view = LocalView.current
             SideEffect { view.keepScreenOn = busy }
+            // Ayarlar → "Ekran paylaşımına izin ver" açıkken FLAG_SECURE kalkar (scrcpy ile bilgisayara yansıtma).
+            // Durum kaydedilmez; uygulama her açılışta korumalı başlar.
+            val paylas = st.ekranPaylasimi
+            SideEffect {
+                if (paylas) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                else window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+            }
             AppRoot(vm)
         }
         // Bilgisayardan deneme için: adb shell am start -n tr.avukatasistan.app/.MainActivity --ez ozTest true

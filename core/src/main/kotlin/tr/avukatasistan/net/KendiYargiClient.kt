@@ -25,9 +25,13 @@ data class KararOzet(
     val kararNo: String,
     val tarih: String,
     val tur: String,
+    /** Anlamsal aramada soruya en yakın pasajın kısa alıntısı (anahtar kelime aramasında boş). */
+    val ozet: String = "",
+    /** Anlamsal benzerlik puanı (0-1); anahtar kelime aramasında null. */
+    val skor: Double? = null,
 )
 
-data class AramaSonucu(val kararlar: List<KararOzet>, val toplam: Int)
+data class AramaSonucu(val kararlar: List<KararOzet>, val toplam: Int, val anlamsal: Boolean = false)
 
 /** Gönderim, ağa çıkmadan önce engellendi. */
 class BlockedQueryException(message: String, val leaks: List<OutboundGuard.Leak>) : SecurityException(message)
@@ -69,6 +73,36 @@ class KendiYargiClient(
         require(mahkeme in MAHKEMELER) { "Geçersiz mahkeme" }
         val text = callTool("karar_ara", mapOf("sorgu" to sorgu, "mahkeme" to mahkeme, "sayfa" to sayfa))
         return parseArama(text).also { r -> r.kararlar.forEach { seenIds += it.documentId } }
+    }
+
+    /**
+     * Anlamsal (semantik) arama: sunucu her anahtar ifadeyle aday kararları toplar, tam metinleri parçalara bölüp
+     * [detayliSorgu]'ya en yakın olanları sıralar. Anahtar kelime aramasının "kelimesi geçen ama konusu başka"
+     * kararlarını eler. Yavaştır (aday başına ~3.5 sn), bu yüzden aday sayısı düşük tutulur.
+     * Anahtar ifadelerin ve sorgu cümlesinin HER biri gönderilmeden önce denetlenir.
+     */
+    @Synchronized
+    fun semantikAra(
+        anahtarlar: List<String>,
+        detayliSorgu: String,
+        mahkeme: String = "hepsi",
+        sonucSayisi: Int = 10,
+        adaySayisi: Int = 15,
+        vault: MaskingVault? = null,
+    ): AramaSonucu {
+        val temiz = anahtarlar.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(6)
+        require(temiz.isNotEmpty() && detayliSorgu.isNotBlank()) { "Arama ifadesi boş" }
+        require(mahkeme in MAHKEMELER) { "Geçersiz mahkeme" }
+        val leaks = (temiz + detayliSorgu).flatMap { guard.check(operatorsuz(it), vault) }
+        if (leaks.isNotEmpty()) throw BlockedQueryException("Sorgu cihazdan çıkamaz: kişisel veri içeriyor", leaks)
+        val text = callTool(
+            "semantik_karar_ara",
+            mapOf(
+                "anahtar_kelimeler" to temiz, "detayli_sorgu" to detayliSorgu.trim().take(1000), "mahkeme" to mahkeme,
+                "sonuc_sayisi" to sonucSayisi.coerceIn(1, 30), "aday_sayisi" to adaySayisi.coerceIn(5, 60),
+            ),
+        )
+        return parseSemantik(text, mahkeme).also { r -> r.kararlar.forEach { seenIds += it.documentId } }
     }
 
     @Synchronized
@@ -155,6 +189,28 @@ class KendiYargiClient(
         return AramaSonucu(list, (root["total_records"] as? Number)?.toInt() ?: list.size)
     }
 
+    internal fun parseSemantik(text: String, mahkeme: String): AramaSonucu {
+        val root = Json.parse(text) as? Map<*, *> ?: throw IOException("Anlamsal arama yanıtı anlaşılamadı")
+        val durum = root["status"]?.toString()
+        if (durum != null && durum != "ok") throw IOException("Anlamsal arama yapılamadı: ${(root["message"] ?: root["error"] ?: durum).toString().take(200)}")
+        val list = (root["results"] as? List<*>).orEmpty().mapNotNull { d ->
+            val m = d as? Map<*, *> ?: return@mapNotNull null
+            val id = (m["document_id"] ?: m["documentId"])?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val daire = (m["court"] ?: m["kaynak_turu"] ?: m["birimAdi"])?.toString().orEmpty()
+            KararOzet(
+                documentId = id,
+                daire = daire,
+                esasNo = (m["esasNo"] ?: m["reference"])?.toString().orEmpty(),
+                kararNo = m["kararNo"]?.toString().orEmpty(),
+                tarih = (m["karar_tarihi"] ?: m["tarih"] ?: m["kararTarihiStr"])?.toString().orEmpty(),
+                tur = mahkemeTuru(mahkeme, daire),
+                ozet = m["snippet"]?.toString().orEmpty().replace(Regex("\\s+"), " ").trim().take(400),
+                skor = (m["score"] as? Number)?.toDouble(),
+            )
+        }
+        return AramaSonucu(list, (root["candidate_count"] as? Number)?.toInt() ?: list.size, anlamsal = true)
+    }
+
     private fun callTool(name: String, args: Map<String, Any?>): String {
         if (sessionId == null) initialize()
         val res = rpc("tools/call", mapOf("name" to name, "arguments" to args))
@@ -222,6 +278,17 @@ class KendiYargiClient(
     private fun errorText(res: Map<*, *>) = ((res["error"] as? Map<*, *>)?.get("message") ?: "bilinmeyen").toString().take(300)
 
     companion object {
+        /** Anlamsal arama sonucunda mahkeme türü gelmiyor; künyede "Yargıtay"/"Danıştay" yazsın diye tahmin edilir. */
+        internal fun mahkemeTuru(mahkeme: String, daire: String): String = when (mahkeme) {
+            "yargitay" -> "Yargıtay"
+            "danistay" -> "Danıştay"
+            "istinaf", "yerel", "kyb" -> ""
+            else -> when {
+                Regex("^\\d+\\. (Hukuk|Ceza) Dairesi$|^(Hukuk|Ceza) Genel Kurulu$").containsMatchIn(daire.trim()) -> "Yargıtay"
+                Regex("^\\d+\\. Daire$|Dava Daireleri Kurulu").containsMatchIn(daire.trim()) -> "Danıştay"
+                else -> ""
+            }
+        }
         val MAHKEMELER = listOf("hepsi", "yargitay", "danistay", "yerel", "istinaf", "kyb")
         /** Arama işleçleri (AND/OR/NOT) kişi adı sanılmasın diye denetimden önce çıkarılır; kullanıcı metni aynen denetlenir. */
         internal fun operatorsuz(q: String) = q.replace(Regex("\\b(AND|OR|NOT)\\b"), " ")

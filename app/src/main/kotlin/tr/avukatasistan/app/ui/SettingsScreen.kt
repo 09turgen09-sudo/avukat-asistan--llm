@@ -57,6 +57,19 @@ fun SettingsScreen(st: UiState, vm: AppViewModel) {
                 }
             }
 
+            AppCard {
+                SectionLabel("Ekran paylaşımı")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ekran paylaşımına izin ver", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = st.ekranPaylasimi, onCheckedChange = vm::setEkranPaylasimi)
+                }
+                Text(
+                    if (st.ekranPaylasimi) "AÇIK: ekran görüntüsü, kayıt ve bilgisayara yansıtma (scrcpy) mümkün. İşiniz bitince kapatın; uygulama yeniden açılınca kendiliğinden kapanır."
+                    else "Kapalı: ekran görüntüsü, ekran kaydı ve yansıtma engelli (müvekkil verisi görünmesin). Telefonu USB ile bilgisayara yansıtmak için açın.",
+                    style = MaterialTheme.typography.bodySmall, color = if (st.ekranPaylasimi) Renk.Kirmizi else Renk.Soluk,
+                )
+            }
+
             var url by rememberSaveable(st.serverUrl) { mutableStateOf(st.serverUrl) }
             var token by rememberSaveable { mutableStateOf("") }
             AppCard {

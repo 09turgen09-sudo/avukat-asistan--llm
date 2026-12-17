@@ -38,6 +38,7 @@ import tr.avukatasistan.net.IctihatKaynagi
 import tr.avukatasistan.net.KaynakMetni
 import tr.avukatasistan.net.KararOzet
 import tr.avukatasistan.net.KendiYargiClient
+import tr.avukatasistan.net.SemantikSorgu
 import tr.avukatasistan.net.SorguIyilestirici
 import tr.avukatasistan.net.SunucuAdresi
 import tr.avukatasistan.net.ServerConfig
@@ -72,6 +73,8 @@ data class UiState(
     val modelPath: String? = null,
     val modelInfo: String = "",
     val useGpu: Boolean = false,
+    /** Ekran görüntüsü/yansıtma izni (scrcpy ile bilgisayara yansıtmak için). Kaydedilmez: uygulama açılınca hep kapalı. */
+    val ekranPaylasimi: Boolean = false,
     val session: Session = Session(),
     val maskCounts: Map<EntityType, Int> = emptyMap(),
     val busy: Busy? = null,
@@ -218,6 +221,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshModel()
         msg("Model kopyalandı.")
     }
+
+    fun setEkranPaylasimi(on: Boolean) = _state.update { it.copy(ekranPaylasimi = on) }
 
     fun setGpu(on: Boolean) {
         models.useGpu = on
@@ -432,19 +437,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (plan.arama.isBlank()) throw IllegalStateException("arama ifadesi çıkarılamadı")
         val c = client()
-        setBusy(Busy("Kendi Yargı'da aranıyor: ${plan.arama}", cancellable = true))
-        var kararlar = emptyList<KararOzet>()
-        var giden = ""
-        for (q in tr.avukatasistan.workflow.KaynakPlani.genisletmeler(plan.arama)) {
-            giden = SorguIyilestirici.iyilestir(q)
-            kararlar = c.kararAra(giden, "yargitay", 1, vault).kararlar
-            if (kararlar.isNotEmpty()) break
-        }
-        // İlk 5 sonucun gerekçesi alınır, soruyla en çok örtüşen 2 karar seçilir (arama sonuçları tarihe göre sıralı geliyor).
-        setBusy(Busy("Kararlar okunuyor (${minOf(5, kararlar.size)})", cancellable = true))
         val odak = P.odak(plan.arama, konu)
-        val adaylar = kararlar.take(5).mapNotNull { k -> runCatching { c.kararKaynagi(k, odak = odak) }.getOrNull() }
-        val secilen = adaylar.sortedByDescending { P.puan(it.metin, maskedQ) }.take(2)
+        // 1) Anlamsal arama: soru cümlesine anlamca en yakın kararlar (anahtar kelime aramasının tarihe göre sıralı,
+        //    çoğu zaman ilgisiz sonuçları yerine). Çalışmazsa 2) eski anahtar kelime aramasına düşülür.
+        setBusy(Busy("Kendi Yargı'da anlamsal arama (yaklaşık 1 dakika)", cancellable = true))
+        val soruCumlesi = SemantikSorgu.cumle(maskedQ)
+        val anahtarlar = SemantikSorgu.anahtarlar(
+            if (konu != null) "" else soruCumlesi,
+            P.genisletmeler(plan.arama).take(2).map { SorguIyilestirici.iyilestir(it) },
+        )
+        val anlamsal = runCatching {
+            runCatching { c.semantikAra(anahtarlar, soruCumlesi.ifBlank { plan.arama }, "yargitay", 5, ADAY_SAYISI, vault) }
+                .recoverCatching { e -> if (e is BlockedQueryException) c.semantikAra(anahtarlar, plan.arama, "yargitay", 5, ADAY_SAYISI, vault) else throw e }
+                .getOrThrow().kararlar
+        }
+        var giden = "anlamsal: " + anahtarlar.joinToString(" | ")
+        val secilen: List<IctihatKaynagi>
+        val anlamsalKararlar = anlamsal.getOrNull().orEmpty()
+        if (anlamsalKararlar.isNotEmpty()) {
+            // Sunucu zaten anlamca sıraladı: en yakın 3 kararın gerekçesi okunur, ilk 2'si kaynak olur.
+            setBusy(Busy("Kararlar okunuyor (${minOf(3, anlamsalKararlar.size)})", cancellable = true))
+            secilen = anlamsalKararlar.take(3).mapNotNull { k -> runCatching { c.kararKaynagi(k, odak = odak) }.getOrNull() }.take(2)
+        } else {
+            setBusy(Busy("Anahtar kelimeyle aranıyor: ${plan.arama}", cancellable = true))
+            var kararlar = emptyList<KararOzet>()
+            for (q in P.genisletmeler(plan.arama)) {
+                giden = SorguIyilestirici.iyilestir(q)
+                kararlar = c.kararAra(giden, "yargitay", 1, vault).kararlar
+                if (kararlar.isNotEmpty()) break
+            }
+            giden = "anahtar kelime (anlamsal: ${anlamsal.exceptionOrNull()?.message ?: "sonuç yok"}): $giden"
+            // İlk 5 sonucun gerekçesi alınır, soruyla en çok örtüşen 2 karar seçilir (arama sonuçları tarihe göre sıralı geliyor).
+            setBusy(Busy("Kararlar okunuyor (${minOf(5, kararlar.size)})", cancellable = true))
+            val adaylar = kararlar.take(5).mapNotNull { k -> runCatching { c.kararKaynagi(k, odak = odak) }.getOrNull() }
+            secilen = adaylar.sortedByDescending { P.puan(it.metin, maskedQ) }.take(2)
+        }
         val eklenen = secilen.toMutableList()
         plan.maddeler.forEach { (kn, mn) ->
             runCatching { c.kanunMaddesi(kn, mn) }.getOrNull()
@@ -452,7 +479,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ?.let { eklenen += it }
         }
         if (eklenen.isEmpty()) throw IllegalStateException("\"$giden\" için sonuç yok")
-        _state.update { it.copy(kaynaklar = eklenen, kaynakOtomatik = true, kaynakTabloDisi = konu == null) }
+        _state.update { it.copy(kaynaklar = eklenen, kaynakOtomatik = true, kaynakTabloDisi = konu == null && anlamsalKararlar.isEmpty()) }
         return "Konu: ${konu?.ad ?: "tabloda yok (Gemma)"} | Arama: $giden | Madde: ${plan.maddeler.joinToString { "${it.first}/${it.second}" }.ifBlank { "yok" }}" +
             " | Seçilen: " + secilen.joinToString { "${it.kunye} (puan ${P.puan(it.metin, maskedQ)})" }
     }
@@ -603,11 +630,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun checkQuery(q: String): String? = OutboundGuard().check(q, _state.value.session.vault)
         .takeIf { it.isNotEmpty() }?.joinToString(prefix = "Sorguda kişisel veri olabilir: ") { "${it.reason}: ${it.sample}" }
 
-    fun search(q: String, mahkeme: String) = launchTask("Kendi sunucunuzda aranıyor") {
+    /**
+     * İçtihat araması. Varsayılan anlamsal aramadır (semantik_karar_ara: sorunun anlamına en yakın kararlar);
+     * sunucuda anlamsal arama çalışmazsa ya da [anlamsal] kapalıysa anahtar kelime aramasına (karar_ara) düşülür.
+     */
+    fun search(q: String, mahkeme: String, anlamsal: Boolean = true) = launchTask(if (anlamsal) "Anlamsal arama (yaklaşık 1 dakika)" else "Kendi sunucunuzda aranıyor") {
         try {
+            val vault = _state.value.session.vault
+            if (anlamsal) {
+                val anahtarlar = SemantikSorgu.anahtarlar(q)
+                val sonuc = runCatching {
+                    client().semantikAra(anahtarlar, SemantikSorgu.cumle(q).ifBlank { q.trim() }, mahkeme, 10, ADAY_SAYISI, vault)
+                }
+                sonuc.exceptionOrNull()?.let { if (it is BlockedQueryException) throw it }
+                val r = sonuc.getOrNull()
+                if (r != null && r.kararlar.isNotEmpty()) {
+                    _state.update { it.copy(search = r, decisionText = null, gidenSorgu = "Anlamsal · anahtar ifadeler: " + anahtarlar.joinToString(" | ")) }
+                    return@launchTask
+                }
+                val neden = sonuc.exceptionOrNull()?.message ?: "sonuç yok"
+                val giden = SorguIyilestirici.iyilestir(q)
+                setBusy(Busy("Anahtar kelimeyle aranıyor", cancellable = false))
+                val k = client().kararAra(giden, mahkeme, 1, vault)
+                _state.update { it.copy(search = k, decisionText = null, gidenSorgu = "Anlamsal arama olmadı ($neden); anahtar kelimeyle arandı: $giden") }
+                return@launchTask
+            }
             val giden = SorguIyilestirici.iyilestir(q)
-            val r = client().kararAra(giden, mahkeme, 1, _state.value.session.vault)
-            _state.update { it.copy(search = r, decisionText = null, gidenSorgu = giden.takeIf { g -> g != q.trim() }) }
+            val r = client().kararAra(giden, mahkeme, 1, vault)
+            _state.update { it.copy(search = r, decisionText = null, gidenSorgu = giden.takeIf { g -> g != q.trim() }?.let { g -> "Daraltılmış sorgu gönderildi: $g" }) }
         } catch (e: BlockedQueryException) {
             msg("Sorgu GÖNDERİLMEDİ: kişisel veri içeriyor (" + e.leaks.joinToString { "${it.reason}: ${it.sample}" } + "). Sorgudan isim, numara ve adresleri çıkarın.")
         }
@@ -971,6 +1021,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val SESSION = "oturum.bin"
         const val SERVER = "sunucu.bin"
         const val AZAMI_KAYNAK = 4
+        /** Anlamsal aramada tam metni indirilecek aday sayısı (sunucu aday başına ~3.5 sn bekliyor: 15 aday ≈ 1 dk). */
+        const val ADAY_SAYISI = 15
         const val SERILER = "seriler.bin"
         const val KLASORLER = "klasorler.bin"
     }
