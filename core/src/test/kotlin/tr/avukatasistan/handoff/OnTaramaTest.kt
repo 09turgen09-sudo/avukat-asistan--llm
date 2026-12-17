@@ -53,3 +53,15 @@ KONU : Kınama cezasının iptali. Savunma alınmadan ceza verilmiştir.
         assertTrue(t.contains("her durumda kendin, bağımsız olarak yap"))
     }
 }
+
+class OnTaramaSorguTest {
+    @Test fun sorguTirnaklanirVeBozukTarihElenir() {
+        kotlin.test.assertEquals("\"fazla mesai ücreti\"", OnTarama.sorguMetni("fazla mesai ücreti"))
+        kotlin.test.assertEquals("kınama", OnTarama.sorguMetni("kınama"))
+        kotlin.test.assertEquals("\"a b\" AND c", OnTarama.sorguMetni("\"a b\" AND c"))
+        kotlin.test.assertFalse(OnTarama.tarihMakul("21.09.6006", 2026))
+        kotlin.test.assertTrue(OnTarama.tarihMakul("15.10.2026", 2026))
+        kotlin.test.assertEquals("danistay", OnTarama.mahkeme("YARGI KOLU: İdari yargı\n"))
+        kotlin.test.assertEquals("yargitay", OnTarama.mahkeme("YARGI KOLU: Hukuk (özel hukuk) yargısı\n"))
+    }
+}

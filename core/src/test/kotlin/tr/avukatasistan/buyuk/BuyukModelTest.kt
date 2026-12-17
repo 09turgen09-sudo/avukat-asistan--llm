@@ -119,7 +119,8 @@ class BuyukModelTest {
         assertEquals("bilgi-notu", BuyukModelTalimati.beceriAdi("İSTENEN ÜRÜN: Bilgi notu (Hukuk) · beceri: bilgi-notu"))
         val t = BuyukModelTalimati.icin("hukuki-mutalaa")
         assertTrue(t.contains("BECERİ TALİMATI: hukuki-mutalaa") && !t.contains("\nname: hukuki-mutalaa"))
-        assertEquals(BuyukModelTalimati.GENEL, BuyukModelTalimati.icin("yok-boyle-beceri"))
+        val y = BuyukModelTalimati.icin("yok-boyle-beceri", java.time.LocalDate.of(2026, 12, 17))
+        assertTrue(y.startsWith(BuyukModelTalimati.GENEL) && y.contains("BUGÜN: 17.12.2026") && !y.contains("BECERİ TALİMATI"), y.takeLast(200))
         assertFailsWith<IllegalArgumentException> { OpenRouterAyari("k", "gecersiz model") }
     }
 
@@ -142,5 +143,20 @@ class BuyukModelTest {
         assertTrue(or.govdeler[0].contains("\"cache_control\":{\"type\":\"ephemeral\"}"))
         assertEquals(16000, (ilk["max_tokens"] as Number).toInt())
         assertFalse(or.govdeler[3].contains("\"tools\""))
+    }
+
+    @Test fun aracButcesiDolunacaYazmayaGecer() {
+        val mcp = SahteMcp(listOf("karar_ara"))
+        val or = SahteOpenRouter(List(3) { aracYaniti("karar_ara", """{"sorgu":"kefalet"}""") } + metinYaniti("Cevap."))
+        val s = BuyukModelAjani(OpenRouterIstemci(OpenRouterAyari("k", "anthropic/claude-x"), or), kopru(mcp), azamiArac = 3)
+            .calistir("sistem", "soru", null)
+        assertEquals("Cevap.", s.metin)
+        assertEquals(3, mcp.cagrilar.size)
+        assertEquals(4, or.govdeler.size)
+        assertFalse(or.govdeler.last().contains("\"tools\""))
+        // Son mesaj (araç sonucu) da önbellek işareti taşır: döngüde önceki turun önbelleği okunur.
+        val son = ((Json.parse(or.govdeler[2]) as Map<*, *>)["messages"] as List<*>).last() as Map<*, *>
+        assertEquals("tool", son["role"])
+        assertTrue(Json.write(son).contains("cache_control"), Json.write(son))
     }
 }

@@ -10,6 +10,7 @@ object BuyukModelTalimati {
 
         GİZLİLİK: Metindeki köşeli parantezli etiketler ([KISI_1], [TCKN_1], [ADRES_2] gibi) gizlenmiş kişisel verilerdir.
         Etiketleri cevapta aynen kullan; gerçek adı ya da bilgiyi tahmin etme, yeni etiket uydurma.
+        Belgede olmayan bilgi (esas no, tarih, tutar, adres) için ne değer ne etiket uydur ([DOSYA_NO_1] gibi): "…" bırak.
         Araç sorgularına etiket, isim, numara ya da dosyaya özgü olgu yazma: yalnızca hukuki kavramlarla ara. Böyle sorgular telefonda engellenir.
 
         ARAŞTIRMA YÖNTEMİ (turkish-legal-research):
@@ -19,7 +20,12 @@ object BuyukModelTalimati {
         - Gerekirse Doktrin kütüphanesinden (doktrin_ara) görüş al; atıfta yazar, eser ve sayfayı ver.
         - Baskın görüşü ve varsa aykırı görüşü belirt. Kaynak bulamadığın noktayı açıkça "doğrulanamadı" diye yaz.
         - Dosya ile ilgili bir olguyu doğrulaman gerekirse belgede_ara aracını kullan (varsa).
-        - Gereksiz araç çağırma: her çağrı avukata maliyettir. Çoğu soru 3-8 çağrıyla çözülür. Karar metnini okurken
+        - Süre ve zamanaşımını ilgili maddeden al (ör. işçilik alacakları: 4857 s. İş Kanunu ek m.3, beş yıl). Zamanaşımı hâkimce
+          resen gözetilmez, ancak def'i olarak ileri sürülür; hak düşürücü süre resen gözetilir. Bunları karıştırma.
+        - Tutarları devir notundaki TUTAR KALEMLERİ satırlarından aynen al; kalemleri karıştırma, toplam yazacaksan hesabı göster.
+        - BÜTÇE: toplam en çok 12 araç çağrısı. Birbirinden bağımsız çağrıları aynı turda birlikte iste. karar_getir'i yalnızca
+          en önemli 2-3 karar için kullan. Her çağrı avukata maliyettir.
+        - Gereksiz araç çağırma. Çoğu soru 3-8 çağrıyla çözülür. Karar metnini okurken
           mümkünse yalnızca gerekçe bölümünü ya da aradığın ifadenin geçtiği yeri iste (bolum / aranan / azami_karakter); araç sonuçları uzunsa kısaltılır.
         - Dilekçe, mütalaa gibi bir ürün istendiyse YAZMADAN ÖNCE araştır: ilgili maddeleri getir, içtihat ara ve kullanacağın künyeleri doğrula.
 
@@ -27,9 +33,10 @@ object BuyukModelTalimati {
         zamanaşımı, görevli/yetkili merci), "Dayanak" (kanun maddeleri ve doğrulanmış karar künyeleri). Ürün istendiyse aşağıdaki beceri talimatına uy.
     """.trimIndent()
 
-    fun icin(beceri: String?): String {
-        val metin = beceri?.let { beceriMetni(it) } ?: return GENEL
-        return GENEL + "\n\n=== BECERİ TALİMATI: $beceri ===\n" + metin
+    fun icin(beceri: String?, bugun: java.time.LocalDate = java.time.LocalDate.now()): String {
+        val tarih = "\n\nBUGÜN: ${bugun.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))}. Dilekçe ve yazı tarihini bu tarihle yaz; süreleri bu tarihe göre değerlendir."
+        val metin = beceri?.let { beceriMetni(it) } ?: return GENEL + tarih
+        return GENEL + tarih + "\n\n=== BECERİ TALİMATI: $beceri ===\n" + metin
     }
 
     /** Devir notundaki "beceri: X" alanı. */

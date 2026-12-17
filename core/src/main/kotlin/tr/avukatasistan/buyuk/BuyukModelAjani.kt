@@ -24,6 +24,8 @@ class BuyukModelAjani(
     private val istemci: OpenRouterIstemci,
     private val kopru: AracKoprusu,
     private val azamiTur: Int = 12,
+    /** Toplam araç çağrısı tavanı. Telefon testinde 27 çağrılık dilekçe 1,15 $ tuttu; tavan dolunca model yazmaya geçirilir. */
+    private val azamiArac: Int = 14,
     private val guard: OutboundGuard = OutboundGuard(),
 ) {
     fun calistir(
@@ -54,7 +56,7 @@ class BuyukModelAjani(
 
         for (tur in 1..azamiTur + 1) {
             if (iptalMi()) throw InterruptedException("Durduruldu")
-            val son = tur > azamiTur
+            val son = tur > azamiTur || adimlar.size >= azamiArac
             if (son) mesajlar += mapOf("role" to "user", "content" to "Araç sınırına gelindi. Topladığın kaynaklarla cevabı şimdi yaz; doğrulayamadığın künyeyi yazma.")
             ilerleme(if (tur == 1) "Model soruyu inceliyor" else "Model kaynakları değerlendiriyor (tur $tur)")
             val y = istemci.tamamla(mesajlar, if (son) emptyList() else araclar, azamiToken)
@@ -92,6 +94,11 @@ class BuyukModelAjani(
             )
             for (c in y.araclar) {
                 if (iptalMi()) throw InterruptedException("Durduruldu")
+                if (adimlar.size >= azamiArac) {
+                    // Her tool_call'a cevap verilmeli; tavanı aşanlar çalıştırılmaz.
+                    mesajlar += mapOf("role" to "tool", "tool_call_id" to c.id, "content" to "ATLANDI: araç bütçesi doldu. Topladığın kaynaklarla yaz.")
+                    continue
+                }
                 val ozet = "${c.ad}: ${c.argumanlar.take(160)}"
                 adimlar += ozet
                 ilerleme("Araç: $ozet")

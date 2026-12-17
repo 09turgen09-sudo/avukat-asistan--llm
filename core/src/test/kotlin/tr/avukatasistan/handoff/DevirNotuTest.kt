@@ -158,4 +158,31 @@ disiplin cezası, savunma hakkı, kınama, [KISI_1]
         val t = DevirNotuYazici.yaz(r.maskedText, modelCiktisi, DevirGirdisi(bosanma), r.vault).metin
         assertTrue(t.contains("İSTENEN ÜRÜN: Boşanma davası → Dava dilekçesi (Hukuk (özel hukuk) yargısı) · beceri: hukuk-yargilamasi-dilekceleri"), t)
     }
+
+    @Test
+    fun tutarKalemleriVeBaslikMahkemesi() {
+        val doc = """
+            T.C.
+            İSTANBUL ANADOLU
+            21. İŞ MAHKEMESİ HAKİMLİĞİ'NE
+
+            DAVACI : Gökhan KUYTU
+            TALEP: Kıdem tazminatı 38.420,00 TL; ihbar tazminatı 12.300,50 TL.
+            Son aylık brüt ücret 41.250,00 TL olup fazla mesai alacağı için şimdilik 5.000 TL talep edilmektedir.
+        """.trimIndent()
+        val r = MaskingEngine().mask(doc)
+        val b = KuralCikarim.cikar(r.maskedText)
+        assertTrue(b.mahkemeler.isNotEmpty(), b.toString())
+        assertTrue(b.mahkemeler.first().contains("21. İş Mahkemesi"), b.mahkemeler.toString())
+        assertTrue(b.tutarKalemleri.any { it.startsWith("Kıdem tazminatı") && it.endsWith("38.420,00 TL") }, b.tutarKalemleri.toString())
+        assertTrue(b.tutarKalemleri.any { it.startsWith("ihbar tazminatı") && it.endsWith("12.300,50 TL") }, b.tutarKalemleri.toString())
+        assertTrue(b.tutarKalemleri.any { it.contains("brüt ücret") && it.endsWith("41.250,00 TL") }, b.tutarKalemleri.toString())
+        val t = DevirNotuYazici.yaz(r.maskedText, "", DevirGirdisi(Urun.entries.first()), r.vault).metin
+        assertTrue(t.contains("TUTAR KALEMLERİ"), t)
+    }
+
+    @Test
+    fun ilkSatirdanMahkeme() {
+        assertEquals("İstanbul Anadolu 21. İş Mahkemesi Hakimliği", KuralCikarim.baslikMahkemesi("İSTANBUL ANADOLU 21. İŞ MAHKEMESİ HAKİMLİĞİ'NE\n\nDAVACI: x"))
+    }
 }

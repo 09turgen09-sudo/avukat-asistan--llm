@@ -379,7 +379,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (sorgular.isEmpty()) return@let n
             setBusy(Busy("Kendi Yargı'da ön tarama (${minOf(4, sorgular.size)} sorgu)", cancellable = true))
             val c = client()
-            OnTarama.ekle(n, OnTarama.calistir(sorgular) { q -> c.kararAra(q, vault = s.vault) }, s.vault)
+            val mahkeme = OnTarama.mahkeme(n.metin)
+            OnTarama.ekle(n, OnTarama.calistir(sorgular) { q -> c.kararAra(OnTarama.sorguMetni(q), mahkeme = mahkeme, vault = s.vault) }, s.vault)
         }
         _state.update { it.copy(devir = not) }
         setSession(_state.value.session.copy(devirNotu = if (not.gonderilebilir) not.metin else ""), null)

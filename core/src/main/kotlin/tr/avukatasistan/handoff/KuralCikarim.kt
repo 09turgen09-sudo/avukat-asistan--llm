@@ -20,6 +20,8 @@ data class DosyaBilgisi(
     val mevzuat: List<MevzuatAtfi>,
     val emsaller: List<String>,
     val tutarlar: List<String>,
+    /** Tutar ve hemen önündeki kalem adı: "kıdem tazminatı: 41.250,00 TL" (büyük model kalemleri karıştırmasın diye). */
+    val tutarKalemleri: List<String> = emptyList(),
 )
 
 /**
@@ -41,6 +43,7 @@ object KuralCikarim {
             mevzuat = mevzuat(t),
             emsaller = emsaller(t),
             tutarlar = tutarlar(t),
+            tutarKalemleri = tutarKalemleri(t),
         )
     }
 
@@ -100,11 +103,27 @@ object KuralCikarim {
         val found = (mahkemeRe.findAll(head) + yuksekRe.findAll(t.take(400))).sortedBy { it.range.first }
             .map { normalize(it.groupValues[1]) }
             .filterNot { it.contains('[') }
-        return found.distinctBy { it.lowercase() }.take(3).toList()
+        val liste = found.distinctBy { it.lowercase() }.take(3).toList()
+        return liste.ifEmpty { listOfNotNull(baslikMahkemesi(t)) }
+    }
+
+    private val baslikIpucu = Regex("(?iu)(mahkemes|hakimliğ|hâkimliğ|başsavcılığ|icra\\s+(?:hukuk\\s+)?müdürlüğ|dairesi\\s+başkanlığ)")
+
+    /**
+     * Düzenli ifade tutmazsa (satır kırılımı, alışılmadık yazım) dilekçenin ilk satırlarındaki hitap satırı alınır:
+     * "İSTANBUL ANADOLU 21. İŞ MAHKEMESİ HAKİMLİĞİ'NE" → "İstanbul Anadolu 21. İş Mahkemesi Hakimliği".
+     */
+    internal fun baslikMahkemesi(t: String): String? {
+        val satir = t.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(6)
+            .firstOrNull { it.length in 8..140 && baslikIpucu.containsMatchIn(it) } ?: return null
+        val temiz = satir.replace(Regex("(?iu)\\s*['’]?\\s*(NE|NA|YE|YA)\\s*$"), "").trimEnd(' ', ',', ':')
+        return temiz.split(Regex("\\s+")).joinToString(" ") { w ->
+            if (w.length > 1 && w == w.uppercase(TR) && w.any { it.isLetter() } && !w.startsWith("[")) trCap(w) else w
+        }
     }
 
     private fun normalize(s: String) = s.replace(Regex("\\s+"), " ").trim()
-        .split(' ').joinToString(" ") { w -> if (w.length > 2 && w == w.uppercase() && w.any { it.isLetter() }) trCap(w) else w }
+        .split(' ').joinToString(" ") { w -> if (w.length > 1 && w == w.uppercase() && w.any { it.isLetter() }) trCap(w) else w }
 
     private val TR = java.util.Locale.forLanguageTag("tr")
 
@@ -215,6 +234,20 @@ object KuralCikarim {
     // ---------- Tutarlar ----------
 
     private val tutarRe = Regex("(?iu)(?<![\\d.,])(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:,\\d{1,2})?)\\s*(TL|₺|Türk\\s+Lirası|USD|EUR|€|\\$)(?![\\p{L}])")
+
+    /** Her tutarı aynı satırda önünde yazan kalem adıyla verir; kalem adı bulunamazsa tutar atlanır. */
+    fun tutarKalemleri(t: String): List<String> = t.lines().flatMap { satir ->
+        var bas = 0
+        tutarRe.findAll(satir).toList().mapNotNull { m ->
+            val once = satir.substring(bas, m.range.first).also { bas = m.range.last + 1 }
+                .split(Regex(";|(?<!\\d)\\.(?!\\d)|\\.\\s|:|\\)\\s*,|,\\s"))
+                .last()
+                .let { if (it.length > 70) it.takeLast(70).substringAfter(' ') else it }
+                .trim(' ', '-', '•', '*', ',', ':', '(', '\t')
+            if (once.count { it.isLetter() } < 3) null
+            else "${once.removePrefix("olup ").removePrefix("ve ")}: ${m.groupValues[1]} ${if (m.groupValues[2].startsWith("T") || m.groupValues[2] == "₺") "TL" else m.groupValues[2]}"
+        }.toList()
+    }.distinct().take(15)
 
     fun tutarlar(t: String): List<String> =
         tutarRe.findAll(t).map { "${it.groupValues[1]} ${if (it.groupValues[2].startsWith("T") || it.groupValues[2] == "₺") "TL" else it.groupValues[2]}" }

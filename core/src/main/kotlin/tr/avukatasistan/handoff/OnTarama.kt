@@ -24,6 +24,26 @@ object OnTarama {
     /** Nottaki önerilen karar_ara sorguları (sırayla, tekrarsız). */
     fun sorgular(notMetni: String): List<String> = kararAraSatiri.findAll(notMetni).map { it.groupValues[1].trim() }.distinct().toList()
 
+    /**
+     * Sunucuya gidecek sorgu: tırnaksız çok kelimeli sorgu sunucuda kelimelerden HERHANGİ birini arar ve tarihe göre
+     * sıralar (telefon testinde her sorguda aynı ilgisiz karar geldi). Bu yüzden ifade tırnağa alınır.
+     */
+    fun sorguMetni(q: String): String {
+        val t = q.trim()
+        return if (t.contains('"') || Regex("\\b(AND|OR|NOT)\\b").containsMatchIn(t) || !t.contains(' ')) t else "\"$t\""
+    }
+
+    /** Ön tarama yalnızca yüksek mahkemede yapılır: yerel kararların künyeleri dosya no sayılıp elenir ve emsal değeri düşüktür. */
+    fun mahkeme(notMetni: String): String = if (notMetni.contains("YARGI KOLU: ${tr.avukatasistan.handoff.YargiKolu.IDARI.ad}")) "danistay" else "yargitay"
+
+    private val yilRe = Regex("(\\d{4})\\s*$")
+
+    /** Sunucudaki bozuk kayıtlar ("21.09.6006") nota girmesin. */
+    internal fun tarihMakul(tarih: String, buYil: Int = java.time.Year.now().value): Boolean {
+        val y = yilRe.find(tarih.trim())?.groupValues?.get(1)?.toIntOrNull() ?: return true
+        return y in 1950..buYil
+    }
+
     /** [ara] her sorgu için Kendi Yargı aramasıdır (uygulamada `client.kararAra(q, vault = vault)`). */
     fun calistir(sorgular: List<String>, maxSorgu: Int = 4, ara: (String) -> AramaSonucu): List<OnTaramaSonucu> =
         sorgular.take(maxSorgu).map { q ->
@@ -54,13 +74,14 @@ object OnTarama {
         sb.appendLine(BASLIK)
         sb.appendLine("Telefondaki küçük modelin sorgularıyla yapılmış dar bir ön taramadır; araştırmanın yerini tutmaz. Claude kendi bağımsız araştırmasını her durumda yapmalı, bu kararları da karar_dogrula / karar_getir ile doğrulamadan kullanmamalıdır.")
         var elenen = 0
+        val gorulen = HashSet<String>()
         for (s in sonuclar) {
             sb.appendLine()
             if (s.hata != null) {
                 sb.appendLine("### \"${s.sorgu}\": sorgu çalışmadı")
                 continue
             }
-            val satirlar = s.kararlar.asSequence().map(::kunye).filter { it.isNotBlank() }
+            val satirlar = s.kararlar.asSequence().filter { tarihMakul(it.tarih) }.map(::kunye).filter { it.isNotBlank() && gorulen.add(it) }
                 .filter { l -> guard.check(l, vault).isEmpty().also { ok -> if (!ok) elenen++ } }
                 .take(kararBasina).toList()
             sb.appendLine("### \"${s.sorgu}\" (toplam ${s.toplam} karar; ilk ${satirlar.size})")

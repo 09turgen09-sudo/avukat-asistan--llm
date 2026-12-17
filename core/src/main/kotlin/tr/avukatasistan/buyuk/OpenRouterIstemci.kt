@@ -73,8 +73,11 @@ class OpenRouterIstemci(private val ayar: OpenRouterAyari, private val http: Htt
          * Anthropic modellerinde sistem talimatı (ve ondan önce gelen araç tanımları) önbelleğe alınır: telefon testinde
          * 14 turluk bir soruda aynı talimat ve araç listesi her turda yeniden faturalandı (332 bin token).
          */
-        internal fun onbellekli(mesajlar: List<Map<String, Any?>>): List<Map<String, Any?>> = mesajlar.map { m ->
-            if (m["role"] == "system" && m["content"] is String)
+        internal fun onbellekli(mesajlar: List<Map<String, Any?>>): List<Map<String, Any?>> = mesajlar.mapIndexed { i, m ->
+            val son = i == mesajlar.lastIndex && (m["role"] == "user" || m["role"] == "tool")
+            // Sistem talimatı + konuşmanın son mesajı: araç döngüsünde her tur bir öncekinin önbelleğini okur
+            // (yeniden gönderilen geçmiş ~%90 ucuz faturalanır). Anthropic en çok 4 işaret kabul eder; burada 2.
+            if ((m["role"] == "system" || son) && m["content"] is String && (m["content"] as String).isNotEmpty())
                 m + ("content" to listOf(mapOf("type" to "text", "text" to m["content"], "cache_control" to mapOf("type" to "ephemeral"))))
             else m
         }
