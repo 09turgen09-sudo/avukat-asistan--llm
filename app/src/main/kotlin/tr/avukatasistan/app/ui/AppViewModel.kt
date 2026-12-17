@@ -985,10 +985,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         cancel()
         unloadModel()
         _state.value.session.vault.clear()
+        // Sunucu adresi ve anahtarı müvekkil verisi değil; her silmede elle yeniden yazılmasın diye korunur.
+        // Anahtar (Keystore) da silindiği için yeni anahtarla yeniden şifrelenir.
+        val sunucu = store.getString(SERVER)
         store.wipeAll()
+        if (!sunucu.isNullOrBlank()) store.putString(SERVER, sunucu)
         client = null
-        _state.update { UiState(modelPath = it.modelPath, modelInfo = it.modelInfo, modelState = it.modelState) }
-        msg("Tüm oturum verileri, kasa ve sunucu ayarı silindi. (Model dosyası duruyor.)")
+        _state.update {
+            UiState(modelPath = it.modelPath, modelInfo = it.modelInfo, modelState = it.modelState, serverUrl = it.serverUrl, serverTokenSet = it.serverTokenSet)
+        }
+        msg("Tüm oturum verileri ve kasa silindi. Sunucu ayarı ve model dosyası duruyor.")
     }
 
     private fun setBusy(b: Busy?) = _state.update { it.copy(busy = b) }

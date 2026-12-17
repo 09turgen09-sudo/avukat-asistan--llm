@@ -19,7 +19,7 @@ Tarih: 15 Aralık 2026 · Durum: İlk sürüm (PR'da)
 | Analitik yok | Hiçbir analitik/çökme raporu kütüphanesi yok. ML Kit'in Google'a istatistik gönderen bileşeni (datatransport) manifestten çıkarıldı. |
 | Ağ sınırı | Şifresiz (http) bağlantı yasak, yalnızca sistem sertifikaları, yönlendirme izlenmez, kullanıcıdan gelen sunucu adresi dışında hiçbir adrese gidilmez. |
 | Pano | Kopyalanan metin Android 13+ "hassas" işaretlenir (pano önizlemesinde görünmez). |
-| Tek tuşla silme | Ayarlar → "Tüm verileri sil": oturum, kasa, sunucu ayarı ve Keystore anahtarı silinir. |
+| Tek tuşla silme | Ayarlar → "Tüm verileri sil": oturum, kasa, seri davalar, dava klasörleri ve Keystore anahtarı silinir. Kendi Yargı sunucu adresi ve anahtarı korunur (yeni anahtarla yeniden şifrelenir). |
 
 ## Kurulum (A33)
 1. **APK:** GitHub'da PR'ın "Derleme ve test" işinde `avukat-asistan-apk` dosyası çıkar (Actions → ilgili çalışma → Artifacts). Ya da Android Studio ile: `./gradlew :app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk`.
