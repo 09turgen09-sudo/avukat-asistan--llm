@@ -34,6 +34,12 @@ AÇIKLAMALAR:
 Talep: 45.000,00 TL manevi tazminat.
 """.trimIndent()
 
+    @Test fun yanYanaKanunAtiflariKarismaz() {
+        // Telefon testi: "4857 sayılı İş Kanunu, 1475 sayılı Kanunun 14. maddesi" → yanlışlıkla "4857 m.14" çıkıyordu.
+        val m = KuralCikarim.mevzuat("HUKUKİ NEDENLER : 4857 sayılı İş Kanunu, 1475 sayılı Kanunun 14. maddesi, 7036 sayılı İş Mahkemeleri Kanunu.")
+        kotlin.test.assertEquals(listOf("1475/14"), m.map { "${it.kanunNo}/${it.madde}" })
+    }
+
     @Test fun precedentNumbersStayButOwnFileIsMasked() {
         val r = MaskingEngine().mask(ornekIdari)
         val m = r.maskedText

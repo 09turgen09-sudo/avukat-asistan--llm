@@ -85,7 +85,7 @@ class AracKoprusu(
 
     companion object {
         const val BELGEDE_ARA = "belgede_ara"
-        const val SONUC_SINIRI = 12_000
+        const val SONUC_SINIRI = 7_000
         private val TR = Locale.forLanguageTag("tr")
 
         /** Kendi Yargı'dan modele açılan araçlar (her biri ek maliyet; kullanıcının alanları: bankacılık, ceza, idare, ticaret). */

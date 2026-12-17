@@ -216,8 +216,9 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
             }
 
             // ── Claude'un cevabı ──
-            var cevap by rememberSaveable(s.docName) { mutableStateOf("") }
-            var acik by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+            // Son ürün oturumda saklı: ekrana dönünce yeniden görünür.
+            var cevap by rememberSaveable(s.docName) { mutableStateOf(s.urunMetni) }
+            var acik by remember { mutableStateOf(if (s.urunMetni.isNotBlank()) vm.claudeCevabiniAc(s.urunMetni) else null) }
             // Büyük modelin ürettiği ürün buraya konur ve hemen gerçek isimlerle açılır.
             LaunchedEffect(st.buyukUrun) { st.buyukUrun?.let { cevap = it; acik = vm.claudeCevabiniAc(it); vm.buyukUrunAlindi() } }
             AppCard {
@@ -227,7 +228,7 @@ fun SummaryScreen(st: UiState, vm: AppViewModel) {
                     value = cevap, onValueChange = { cevap = it; acik = null }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                     placeholder = { Text("Claude'un cevabını yapıştırın") }, shape = RoundedCornerShape(12.dp),
                 )
-                SecondaryButton("Gerçek isimlerle aç", { acik = vm.claudeCevabiniAc(cevap) }, enabled = cevap.isNotBlank())
+                SecondaryButton("Gerçek isimlerle aç", { acik = vm.claudeCevabiniAc(cevap); vm.urunKaydet(cevap) }, enabled = cevap.isNotBlank())
                 acik?.let { (metin, bilinmeyen) ->
                     if (bilinmeyen.isNotEmpty()) Notice("Kasada karşılığı olmayan etiketler var (Claude uydurmuş olabilir): ${bilinmeyen.joinToString()}", Ton.DIKKAT)
                     Text(metin, style = MaterialTheme.typography.bodyMedium)

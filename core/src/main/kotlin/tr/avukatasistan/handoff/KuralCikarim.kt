@@ -180,7 +180,7 @@ object KuralCikarim {
     )
     // "2577 sayılı İdari Yargılama Usulü Kanunu'nun 7. maddesi"
     private val sayiliRe = Regex(
-        "(?iu)(?<![\\d])(\\d{3,4})\\s+sayılı\\s+([^.;\\n]{0,90}?)(?:kanun|kanunu|kanun'un|kanunun|kanunu'nun|khk|kararname(?:si)?)(?:'?[nıiuü]{0,3}n)?\\s*(?:\\(?\\s*[^)]{0,20}\\)\\s*)?(?:m\\.\\s*$madde|$madde\\s*\\.?\\s*(?:inci|nci|ncı|üncü|ncü|ıncı|uncu)?\\s*madde)",
+        "(?iu)(?<![\\d])(\\d{3,4})\\s+sayılı\\s+((?:(?!\\d{3,4}\\s+sayılı)[^.;\\n]){0,90}?)(?:kanun|kanunu|kanun'un|kanunun|kanunu'nun|khk|kararname(?:si)?)(?:'?[nıiuü]{0,3}n)?\\s*(?:\\(?\\s*[^)]{0,20}\\)\\s*)?(?:m\\.\\s*$madde|$madde\\s*\\.?\\s*(?:inci|nci|ncı|üncü|ncü|ıncı|uncu)?\\s*madde)",
     )
 
     fun mevzuat(t: String): List<MevzuatAtfi> {

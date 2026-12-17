@@ -32,6 +32,10 @@ class BuyukModelAjani(
         vault: MaskingVault?,
         ilerleme: (String) -> Unit = {},
         iptalMi: () -> Boolean = { false },
+        /** Dilekçe gibi uzun ürünlerde yüksek tutulur; kesilirse en çok [DEVAM_SAYISI] kez devam yazdırılır. */
+        azamiToken: Int = 4000,
+        /** true: model araç varken hiç araştırmadan yazarsa bir kez geri çevrilir (telefon testi: dilekçe araştırmasız yazıldı). */
+        arastirmaZorunlu: Boolean = false,
     ): AjanSonucu {
         val sizinti = guard.check(maskeliIstek, vault)
         if (sizinti.isNotEmpty()) throw OutboundGuard.LeakException(sizinti)
@@ -45,18 +49,41 @@ class BuyukModelAjani(
         mesajlar += mapOf("role" to "user", "content" to maskeliIstek)
         val adimlar = ArrayList<String>()
         var girdi = 0; var cikti = 0; var maliyet: Double? = null
+        var geriCevrildi = false
+        fun say(y: ModelYaniti) { girdi += y.girdiToken; cikti += y.ciktiToken; y.maliyet?.let { maliyet = (maliyet ?: 0.0) + it } }
 
         for (tur in 1..azamiTur + 1) {
             if (iptalMi()) throw InterruptedException("Durduruldu")
             val son = tur > azamiTur
             if (son) mesajlar += mapOf("role" to "user", "content" to "Araç sınırına gelindi. Topladığın kaynaklarla cevabı şimdi yaz; doğrulayamadığın künyeyi yazma.")
             ilerleme(if (tur == 1) "Model soruyu inceliyor" else "Model kaynakları değerlendiriyor (tur $tur)")
-            val y = istemci.tamamla(mesajlar, if (son) emptyList() else araclar)
-            girdi += y.girdiToken; cikti += y.ciktiToken
-            y.maliyet?.let { maliyet = (maliyet ?: 0.0) + it }
+            val y = istemci.tamamla(mesajlar, if (son) emptyList() else araclar, azamiToken)
+            say(y)
+            if (y.araclar.isEmpty() && arastirmaZorunlu && !geriCevrildi && adimlar.isEmpty() && araclar.isNotEmpty() && !son) {
+                geriCevrildi = true
+                mesajlar += mapOf("role" to "assistant", "content" to y.icerik.take(500))
+                mesajlar += mapOf("role" to "user", "content" to ARASTIR)
+                continue
+            }
             if (y.araclar.isEmpty() || son) {
-                if (y.bitisNedeni == "length") uyarilar += "Cevap uzunluk sınırında kesilmiş olabilir."
-                return AjanSonucu(y.icerik.trim(), adimlar, girdi, cikti, maliyet, uyarilar)
+                // Uzun ürün kesildiyse kaldığı yerden devam ettirilir ve parçalar birleştirilir.
+                val metin = StringBuilder(y.icerik)
+                var bitis = y.bitisNedeni
+                var devam = 0
+                while (bitis == "length" && devam < DEVAM_SAYISI && !iptalMi()) {
+                    devam++
+                    ilerleme("Model yazmaya devam ediyor ($devam)")
+                    mesajlar += mapOf("role" to "assistant", "content" to metin.toString())
+                    mesajlar += mapOf("role" to "user", "content" to "Kaldığın yerden, önceki metni tekrar etmeden devam et.")
+                    val d = istemci.tamamla(mesajlar, emptyList(), azamiToken)
+                    say(d)
+                    metin.append(d.icerik)
+                    mesajlar.removeAt(mesajlar.lastIndex); mesajlar.removeAt(mesajlar.lastIndex)
+                    bitis = d.bitisNedeni
+                }
+                if (bitis == "length") uyarilar += "Cevap uzunluk sınırında kesilmiş olabilir."
+                if (arastirmaZorunlu && adimlar.isEmpty() && araclar.isNotEmpty()) uyarilar += "Model araştırma yapmadan yazdı; künyeleri mutlaka kontrol edin."
+                return AjanSonucu(metin.toString().trim(), adimlar, girdi, cikti, maliyet, uyarilar)
             }
             mesajlar += mapOf(
                 "role" to "assistant",
@@ -72,5 +99,11 @@ class BuyukModelAjani(
             }
         }
         error("ulaşılamaz")
+    }
+
+    companion object {
+        const val DEVAM_SAYISI = 3
+        const val ARASTIR = "Yazmadan önce araştır: uygulanacak kanun maddelerinin yürürlükteki metnini mevzuat_madde_getir ile al, " +
+            "uyuşmazlık noktaları için içtihat ara (semantik_karar_ara) ve kullanacağın künyeleri karar_dogrula ile doğrula. Sonra ürünü yaz."
     }
 }

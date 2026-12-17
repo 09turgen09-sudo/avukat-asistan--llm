@@ -19,7 +19,9 @@ object BuyukModelTalimati {
         - Gerekirse Doktrin kütüphanesinden (doktrin_ara) görüş al; atıfta yazar, eser ve sayfayı ver.
         - Baskın görüşü ve varsa aykırı görüşü belirt. Kaynak bulamadığın noktayı açıkça "doğrulanamadı" diye yaz.
         - Dosya ile ilgili bir olguyu doğrulaman gerekirse belgede_ara aracını kullan (varsa).
-        - Gereksiz araç çağırma: her çağrı avukata maliyettir. Çoğu soru 3-8 çağrıyla çözülür.
+        - Gereksiz araç çağırma: her çağrı avukata maliyettir. Çoğu soru 3-8 çağrıyla çözülür. Karar metnini okurken
+          mümkünse yalnızca gerekçe bölümünü ya da aradığın ifadenin geçtiği yeri iste (bolum / aranan / azami_karakter); araç sonuçları uzunsa kısaltılır.
+        - Dilekçe, mütalaa gibi bir ürün istendiyse YAZMADAN ÖNCE araştır: ilgili maddeleri getir, içtihat ara ve kullanacağın künyeleri doğrula.
 
         CEVAP: Türkçe, açık ve kısa. Soru cevabında üç bölüm: "Sonuç" (her istenen şey için açık hüküm), "Şartlar ve süreler" (dava şartı, hak düşürücü süre,
         zamanaşımı, görevli/yetkili merci), "Dayanak" (kanun maddeleri ve doğrulanmış karar künyeleri). Ürün istendiyse aşağıdaki beceri talimatına uy.

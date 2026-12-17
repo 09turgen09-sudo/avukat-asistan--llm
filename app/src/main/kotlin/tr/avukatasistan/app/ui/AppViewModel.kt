@@ -304,7 +304,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         s.vault.clear()
         val vault = MaskingVault()
         val result = mask(s.originalText, extraNames, vault)
-        setSession(s.copy(extraNames = extraNames, maskedText = result.maskedText, summaryMasked = "", bolumOzetleri = emptyList(), devirNotu = "", vault = vault), result)
+        setSession(s.copy(extraNames = extraNames, maskedText = result.maskedText, summaryMasked = "", bolumOzetleri = emptyList(), devirNotu = "", urunMetni = "", vault = vault), result)
         _state.update { it.copy(devir = null, chat = emptyList(), chatStreaming = null) } // etiketler yeniden numaralandı: eski sohbet yanlış isim gösterirdi
     }
 
@@ -841,6 +841,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 tr.avukatasistan.buyuk.BuyukModelTalimati.icin(istek.beceri), istek.metin, s.vault,
                 ilerleme = { setBusy(Busy("Büyük model: $it", cancellable = true)) },
                 iptalMi = { !ctx.isActive },
+                azamiToken = if (istek.maskeliSoru == null) 16_000 else 4_000,
+                arastirmaZorunlu = istek.maskeliSoru == null,
             )
             val bilinmeyen = PlaceholderCheck.unknown(sonuc.metin, s.vault)
             val uyarilar = sonuc.uyarilar + listOfNotNull(
@@ -852,6 +854,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (istek.maskeliSoru != null) {
                 _state.update { it.copy(chat = it.chat + ChatMsg(false, sonuc.metin, uyarilar, sonuc.adimlar.size, buyukModel = ozet)) }
             } else {
+                // Ücretli ürün kaybolmasın: oturumla birlikte şifreli saklanır.
+                if (_state.value.session.hasDocument) setSession(_state.value.session.copy(urunMetni = sonuc.metin), null)
                 _state.update { it.copy(buyukUrun = sonuc.metin) }
                 msg("Büyük model ürünü hazırladı ($ozet). Aşağıdaki cevap alanına kondu." + (if (uyarilar.isNotEmpty()) " Uyarı: " + uyarilar.joinToString(" ") else ""))
             }
@@ -859,6 +863,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun buyukUrunAlindi() = _state.update { it.copy(buyukUrun = null) }
+
+    /** Yapıştırılan Claude cevabını (maskeli) oturumda saklar. */
+    fun urunKaydet(maskeli: String) {
+        val s = _state.value.session
+        if (s.hasDocument && s.urunMetni != maskeli) setSession(s.copy(urunMetni = maskeli), null)
+    }
 
     /** Sorgu gönderilmeden önceki denetim sonucu (null = temiz). */
     fun checkQuery(q: String): String? = OutboundGuard().check(q, _state.value.session.vault)

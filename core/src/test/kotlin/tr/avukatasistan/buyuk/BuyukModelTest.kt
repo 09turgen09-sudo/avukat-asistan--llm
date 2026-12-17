@@ -50,8 +50,8 @@ class BuyukModelTest {
         ),
     )
 
-    private fun metinYaniti(t: String) = Json.write(
-        mapOf("choices" to listOf(mapOf("finish_reason" to "stop", "message" to mapOf("content" to t))), "usage" to mapOf("prompt_tokens" to 200, "completion_tokens" to 50, "cost" to 0.002)),
+    private fun metinYaniti(t: String, bitis: String = "stop") = Json.write(
+        mapOf("choices" to listOf(mapOf("finish_reason" to bitis, "message" to mapOf("content" to t))), "usage" to mapOf("prompt_tokens" to 200, "completion_tokens" to 50, "cost" to 0.002)),
     )
 
     private fun kopru(mcp: SahteMcp, vaultBelge: Pair<tr.avukatasistan.mask.MaskingVault?, String> = null to "") = AracKoprusu(
@@ -121,5 +121,26 @@ class BuyukModelTest {
         assertTrue(t.contains("BECERİ TALİMATI: hukuki-mutalaa") && !t.contains("\nname: hukuki-mutalaa"))
         assertEquals(BuyukModelTalimati.GENEL, BuyukModelTalimati.icin("yok-boyle-beceri"))
         assertFailsWith<IllegalArgumentException> { OpenRouterAyari("k", "gecersiz model") }
+    }
+
+    @Test fun urundeArastirmaZorunluVeKesilenMetinDevamEder() {
+        val mcp = SahteMcp(listOf("mevzuat_madde_getir"))
+        val or = SahteOpenRouter(listOf(
+            metinYaniti("Dilekçe (araştırmasız)"),
+            aracYaniti("mevzuat_madde_getir", """{"kanun_no":"1475","madde_no":"14"}"""),
+            metinYaniti("CEVAP DİLEKÇESİ birinci kısım ", "length"),
+            metinYaniti("ikinci kısım."),
+        ))
+        val s = BuyukModelAjani(OpenRouterIstemci(OpenRouterAyari("k", "anthropic/claude-x"), or), kopru(mcp))
+            .calistir(BuyukModelTalimati.icin("hukuk-yargilamasi-dilekceleri"), "devir notu", null, azamiToken = 16000, arastirmaZorunlu = true)
+        assertEquals("CEVAP DİLEKÇESİ birinci kısım ikinci kısım.", s.metin)
+        assertEquals(1, mcp.cagrilar.size)
+        assertTrue(s.uyarilar.isEmpty(), s.uyarilar.toString())
+        assertTrue(or.govdeler[1].contains("Yazmadan önce araştır"))
+        // Anthropic modelinde sistem talimatı önbelleğe işaretlenir; azami token istekte.
+        val ilk = Json.parse(or.govdeler[0]) as Map<*, *>
+        assertTrue(or.govdeler[0].contains("\"cache_control\":{\"type\":\"ephemeral\"}"))
+        assertEquals(16000, (ilk["max_tokens"] as Number).toInt())
+        assertFalse(or.govdeler[3].contains("\"tools\""))
     }
 }
