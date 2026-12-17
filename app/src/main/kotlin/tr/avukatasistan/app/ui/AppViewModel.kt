@@ -441,14 +441,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun kaynakliSor(text: String, useDocument: Boolean) {
         if (text.isBlank()) return
         launchTask("Kaynak aranıyor", cancellable = true) {
+            var uyari: String? = null
             if (_state.value.kaynaklar.isEmpty() || _state.value.kaynakOtomatik) {
                 val rapor = runCatching { otomatikKaynakBul(text) }
                 rapor.exceptionOrNull()?.let { e ->
                     if (_state.value.kaynakOtomatik) _state.update { it.copy(kaynaklar = emptyList(), kaynakOtomatik = false) }
-                    msg("Kaynak bulunamadı (${e.message ?: "sunucu hatası"}); kaynaksız cevaplanıyor.")
+                    val neden = ((if (e is java.io.IOException) BaglantiTesti.aciklama(e) + ". " + tailscaleIpucu(e) else e.message ?: "sunucu hatası")).trim().trimEnd('.')
+                    // Kısa bildirim gözden kaçabiliyor; cevabın altında da kalıcı olarak yazılır.
+                    uyari = "KAYNAKSIZ CEVAP: Kendi Yargı'dan kaynak alınamadı ($neden). Bu cevap yalnızca modelin bilgisine dayanır, güvenmeyin. Ayarlar → \"Bağlantıyı sına\"."
+                    msg("Kaynak bulunamadı; kaynaksız cevaplanıyor.")
                 }
             }
-            sohbetCevabi(text, useDocument)
+            sohbetCevabi(text, useDocument, uyari)
         }
     }
 
@@ -516,7 +520,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Soruyu maskeler, kaynaklar ve belgeyle istemi kurar, cevabı üretip denetler ve sohbete ekler. */
-    private fun sohbetCevabi(text: String, useDocument: Boolean): ChatMsg {
+    private fun sohbetCevabi(text: String, useDocument: Boolean, kaynakUyarisi: String? = null): ChatMsg {
         val s = _state.value.session
         val vault = s.vault
         val maskedQ = mask(text.trim(), s.extraNames, vault).maskedText
@@ -543,7 +547,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val d = CevapDenetimi.denetle(raw, vault, kaynaklar, SoruBolucu.bol(maskedQ).size)
             val ekUyari = if (_state.value.kaynakOtomatik && _state.value.kaynakTabloDisi && kaynaklar.isNotEmpty())
                 listOf("Kaynaklar otomatik arandı ve konu tablosunda yok; kararlar soruyla ilgisiz olabilir. Künyeleri İçtihat ekranından kontrol edin.") else emptyList()
-            val cevap = ChatMsg(false, d.metin, d.uyarilar + ekUyari, kaynaklar.size)
+            val cevap = ChatMsg(false, d.metin, listOfNotNull(kaynakUyarisi) + d.uyarilar + ekUyari, kaynaklar.size)
             _state.update { it.copy(chat = it.chat + cevap) }
             if (s.hasDocument) store.put(SESSION, _state.value.session.serialize())
             return cevap
